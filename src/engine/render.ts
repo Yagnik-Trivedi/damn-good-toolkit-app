@@ -62,11 +62,11 @@ class Filters {
 }
 
 /** Opens a PDF for reading or drawing, then closes it. */
-export async function withPages<T>(file: FileData, work: (count: number, page: (index: number) => Promise<PDFPageProxy>) => Promise<T>): Promise<T> {
+export async function withPages<T>(file: FileData, work: (count: number, page: (index: number) => Promise<PDFPageProxy>) => Promise<T>, { fontNames = false } = {}): Promise<T> {
   const port = startPdfWorker()
   const task = getDocument({
     ...(port && { worker: new PDFWorker({ port } as never) }),
-    data: file.bytes.slice(), verbosity: 0, disableFontFace: true, useSystemFonts: false, useWorkerFetch: false, isEvalSupported: false,
+    data: file.bytes.slice(), verbosity: 0, disableFontFace: true, useSystemFonts: false, useWorkerFetch: false, isEvalSupported: false, fontExtraProperties: fontNames,
     BinaryDataFactory: Assets, CanvasFactory: Canvases, FilterFactory: Filters, cMapUrl: 'cmaps/', standardFontDataUrl: 'fonts/', wasmUrl: 'wasm/',
   } as never)
   try {
