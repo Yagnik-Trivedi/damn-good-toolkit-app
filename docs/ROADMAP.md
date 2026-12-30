@@ -4,9 +4,9 @@ Everything here is meant for version 1. Tool code lives in `src/engine/tools`.
 
 ## Still to build
 
-**Image:** watermark, remove background (AI), upscale (AI), image to text
+**Image:** remove background (AI), upscale (AI), image to text
 
-**PDF:** PDF to images, PDF to text, redact, sign, add text or image, highlight and draw, fill form, black and white, make scan searchable, compare two PDFs, text in Hindi and Gujarati
+**PDF:** highlight and draw, fill form, black and white, make scan searchable, compare two PDFs, text in Hindi and Gujarati
 
 **Needs a server:** Word/Excel/PowerPoint to PDF, PDF to Word, web page to PDF
 
