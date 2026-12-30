@@ -1,4 +1,5 @@
-// Runs test/browser.html in headless Chrome or Edge. Set CHROME to use another browser.
+// Runs test/browser.html in headless Chrome or Edge. Set CHROME to use another browser,
+// or PAGE to check a page that is already being served, such as a production build.
 import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -15,9 +16,9 @@ const browser = [
 ].find((p) => p && existsSync(p))
 if (!browser) throw new Error('Chrome was not found. Set the CHROME environment variable to its path.')
 
-const server = await createServer({ server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
-await server.listen()
-const page = `http://127.0.0.1:${server.httpServer.address().port}/test/browser.html`
+const server = process.env.PAGE ? null : await createServer({ server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
+await server?.listen()
+const page = process.env.PAGE ?? `http://127.0.0.1:${server.httpServer.address().port}/test/browser.html`
 const profile = mkdtempSync(join(tmpdir(), 'dgt-'))
 const chrome = spawn(browser, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', page], { stdio: 'ignore' })
 const logs = []
@@ -50,7 +51,7 @@ try {
   })
 } finally {
   chrome.kill()
-  await server.close()
+  await server?.close()
   await sleep(500)
   rmSync(profile, { recursive: true, force: true, maxRetries: 5 })
 }

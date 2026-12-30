@@ -1,5 +1,6 @@
 // Open /test/browser.html with "npm run dev". Checks what Node cannot: workers, WebAssembly loading and cancelling.
 import { getTools, run } from '../src/engine/client'
+import { runWorkflow } from '../src/engine/workflow'
 import { mediaChecks } from './media'
 
 const lines: string[] = []
@@ -49,7 +50,7 @@ await Promise.all([
   check('every image tool works on a real browser image', async () => {
     const needsText = { text: 'x', pattern: 'x-{n}' }
     const broken: string[] = []
-    for (const t of (await getTools()).filter((t) => t.category === 'image' && t.accept.includes('png') && t.id !== 'image-to-text')) {
+    for (const t of (await getTools()).filter((t) => t.category === 'image' && t.accept.includes('png') && t.id !== 'image-to-text' && !t.download)) {
       const options = Object.fromEntries(Object.entries(needsText).filter(([k]) => t.options.some((o) => o.key === k)))
       const [r] = await run(t.id, t.mode === 'all' ? [png, png] : [png], options)
       if (r.error || !r.output.length) broken.push(`${t.id}: ${r.error} ${r.detail}`)
@@ -64,6 +65,36 @@ await Promise.all([
     const layered = await (await one('pdf-to-text', await one('searchable-pdf', scan))).text()
     if (!/good toolkit 2026/i.test(words) || !/good\s+toolkit\s+2026/i.test(layered)) throw JSON.stringify([words, layered])
     return true
+  }),
+  check('ai tools', async () => {
+    // A mug on a table: something a person would call the subject.
+    const c = new OffscreenCanvas(200, 150)
+    const x = c.getContext('2d')!
+    x.fillStyle = '#dfe8ee'
+    x.fillRect(0, 0, 200, 150)
+    x.fillStyle = '#b03020'
+    x.fillRect(65, 40, 60, 80)
+    x.lineWidth = 9
+    x.strokeStyle = '#b03020'
+    x.strokeRect(120, 58, 24, 38)
+    const mug = new File([await c.convertToBlob()], 'mug.png')
+    const [cut, big] = await Promise.all([one('remove-background', mug), one('upscale', mug)])
+    const read = async (f: File) => {
+      const b = await createImageBitmap(f)
+      const y = new OffscreenCanvas(b.width, b.height).getContext('2d')!
+      y.drawImage(b, 0, 0)
+      return { width: b.width, at: (px: number, py: number) => [...y.getImageData(px, py, 1, 1).data] }
+    }
+    const [a, b] = await Promise.all([read(cut), read(big)])
+    const seen = { isolated: crossOriginIsolated, corner: a.at(5, 5)[3], middle: a.at(95, 80)[3], width: b.width, red: b.at(190, 160) }
+    if (!(seen.isolated && seen.corner < 30 && seen.middle > 225 && seen.width === 400 && Math.abs(seen.red[0] - 176) < 12)) throw JSON.stringify(seen)
+    return true
+  }),
+  check('workflow carries on without a bad file', async () => {
+    const bad = new File(['junk'], 'bad.png')
+    const steps = [{ tool: 'resize', options: { longest: 32 } }, { tool: 'convert', options: { format: 'webp' } }, { tool: 'images-to-pdf', options: {} }]
+    const { output, failed } = await runWorkflow(JSON.parse(JSON.stringify(steps)), [png, bad, png])
+    return output.length === 1 && output[0].name.endsWith('.pdf') && failed.length === 1 && failed[0].step === 0 && failed[0].input[0] === bad
   }),
   check('gujarati in a pdf', async () => (await one('text-to-pdf', new File(['નમસ્તે, કેમ છો?'], 'a.txt'))).size > 3000),
   check('one bad file does not stop the rest', async () => {
