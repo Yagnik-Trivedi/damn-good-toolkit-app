@@ -2,9 +2,8 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-globalThis.ImageData ??= class {
-  constructor(public data: Uint8ClampedArray, public width: number, public height = data.length / 4 / width) {}
-} as never
+const { createCanvas, ImageData: NodeImageData } = await import('@napi-rs/canvas')
+globalThis.ImageData ??= NodeImageData as never
 
 export const wasm = (pkg: string, file: string) => {
   const root = join(process.cwd(), 'node_modules', pkg)
@@ -27,3 +26,10 @@ await Promise.all([
 
 const { qpdfWasm } = await import('../src/engine/qpdf')
 qpdfWasm.url = join(process.cwd(), 'node_modules/@neslinesli93/qpdf-wasm/dist/qpdf.wasm')
+
+// Node has no OffscreenCanvas either.
+globalThis.OffscreenCanvas ??= function (width: number, height: number) {
+  return createCanvas(width, height)
+} as never
+const { assets } = await import('../src/engine/render')
+assets.load = async (url) => new Uint8Array(readFileSync(join(process.cwd(), url)))
