@@ -1,5 +1,6 @@
 import { PDFDocument } from 'pdf-lib'
 import { expect, it } from 'vitest'
+import { decode } from '../src/engine/codecs'
 import { runTool } from '../src/engine/run'
 import type { Bytes, FileData } from '../src/engine/types'
 import { str } from './helpers'
@@ -33,11 +34,21 @@ it('locks answers into the page', async () => {
   await expect(read(locked)).rejects.toThrow('no form fields')
 })
 
+it('accepts any script, and shows it', async () => {
+  const ink = async (f: FileData) => (await decode((await runTool('pdf-to-images', [f], { format: 'png' }))[0])).data.filter((v, i) => i % 4 === 0 && v < 90).length
+  const filled = await fill({ Name: 'આશા पटेल', Agree: true })
+  expect((await read(filled)).map((f: { value: unknown }) => f.value).slice(0, 2)).toEqual(['આશા पटेल', true])
+  const [with_, without] = await Promise.all([fill({ Name: 'આશા' }, { lock: true }), fill({ Name: '' }, { lock: true })].map(async (f) => ink(await f)))
+  expect(with_ - without).toBeGreaterThan(30)
+  // Filling again must replace the picture.
+  const [again] = await runTool('fill-form', [filled], { answers: '{"Name":"Asha"}', lock: true })
+  expect((await textOf(again))[0]).toContain('Asha')
+})
+
 it('explains answers that do not fit', async () => {
   await expect(fill({ Nme: 'x' })).rejects.toThrow('no field called "Nme"')
   await expect(fill({ City: 'Paris' })).rejects.toThrow('Surat, Rajkot')
   await expect(fill({ Agree: 'yes' })).rejects.toThrow('true or false')
   await expect(fill({ Name: 'far too long a name' })).rejects.toThrow('only 10 letters')
-  await expect(fill({ Name: 'આશા' })).rejects.toThrow('Add text to PDF')
   await expect(runTool('form-data', [await makePdf(1)])).rejects.toThrow('no form fields')
 })

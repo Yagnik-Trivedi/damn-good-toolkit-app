@@ -1,4 +1,4 @@
-import { readField, writeField } from '../../forms'
+import { drawAnswer, readField, writeField } from '../../forms'
 import { pdfTool } from '../../pdf'
 import { UserError } from '../../types'
 
@@ -21,7 +21,7 @@ export default pdfTool({
     { key: 'answers', label: 'Answers', type: 'text', default: '', placeholder: '{"Name": "Asha", "Agree": true}', required: true },
     { key: 'lock', label: 'Lock the answers', type: 'boolean', default: false },
   ],
-  apply(doc, o) {
+  async apply(doc, o) {
     const form = doc.getForm()
     const fields = new Map(form.getFields().map((f) => [f.getName(), f]))
     if (![...fields.values()].some(readField)) throw new UserError('This PDF has no form fields. Use "Add text to PDF" to write on it.')
@@ -30,12 +30,9 @@ export default pdfTool({
       if (!field) throw new UserError(`This form has no field called "${name}".`)
       writeField(field, value)
     }
-    try {
-      form.updateFieldAppearances()
-    } catch (e) {
-      // ponytail: form fields only take Western European letters; "Add text to PDF" handles every script
-      throw new UserError('Form fields only accept English and most European letters for now. Use "Add text to PDF" for other scripts.', { cause: e })
-    }
+    const font = form.getDefaultFont()
+    for (const field of fields.values()) await drawAnswer(field, font)
+    form.updateFieldAppearances(font)
     if (o.lock) form.flatten()
   },
 })
