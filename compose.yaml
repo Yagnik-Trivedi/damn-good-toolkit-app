@@ -1,0 +1,41 @@
+# Runs everything: docker compose up --build, then open http://localhost:8787
+services:
+  app:
+    build: .
+    ports: ['8787:8787']
+    environment:
+      CONVERTER_URL: http://converter:3000
+      PROXY_PORT: 8788 # only the converter can reach this
+    networks: [web, inside]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+
+  converter:
+    image: gotenberg/gotenberg:8@sha256:53073e798c8ef39ea2187e44cb67bab77894ea2509100b94c4fe3b461f7b2996
+    command:
+      - gotenberg
+      - --api-timeout=60s
+      - --api-body-limit=55MB
+      - --api-disable-download-from
+      - --webhook-disable
+      - --libreoffice-deny-list=.*
+      - --libreoffice-max-queue-size=20
+      - --chromium-max-queue-size=20
+      - --chromium-proxy-server=http://app:8788
+      # Without this it looks up addresses itself, which cannot work here. Our proxy does that check instead.
+      - '--chromium-allow-list=^(https?://|file:///tmp/)'
+      # Chrome never sends its own addresses to the proxy, so they are refused here.
+      - '--chromium-deny-list=^file:(?!//\/tmp/).*'
+      - '--chromium-deny-list=^https?://(localhost|[^/]*\.localhost|0\.|127\.|169\.254\.|\[)'
+    networks: [inside]
+    restart: unless-stopped
+    mem_limit: 2g
+    pids_limit: 512
+    security_opt: ['no-new-privileges:true']
+
+networks:
+  web:
+  inside:
+    internal: true # no way out to the internet
