@@ -24,3 +24,6 @@ await Promise.all([
   import('@jsquash/resize').then((m) => m.initResize(wasm('@jsquash/resize', 'lib/resize/pkg/squoosh_resize_bg.wasm'))),
   import('../src/engine/resvg').then((m) => m.initSvg(wasm('@resvg/resvg-wasm', 'index_bg.wasm'))),
 ])
+
+const { qpdfWasm } = await import('../src/engine/qpdf')
+qpdfWasm.url = join(process.cwd(), 'node_modules/@neslinesli93/qpdf-wasm/dist/qpdf.wasm')
