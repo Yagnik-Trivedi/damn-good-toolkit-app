@@ -40,6 +40,10 @@ export interface ToolInfo {
   /** each: runs once per file. all: runs once with every file, in the user's order. */
   mode: 'each' | 'all'
   options: OptionDef[]
+  /** Size in MB of an AI model that is downloaded on first use. */
+  download?: number
+  /** True if the file is sent to our server. The interface must say so before a file is chosen. */
+  server?: boolean
 }
 
 export interface Tool extends ToolInfo {

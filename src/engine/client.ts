@@ -67,7 +67,8 @@ export async function run(toolId: string, files: File[], options: OptionValues, 
   }
 
   // Few lanes on purpose: each decoded photo can take 50-200 MB of memory.
-  const lanes = Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 2) - 1), jobs.length)
+  // AI models take up to 2 GB each and use several cores by themselves.
+  const lanes = Math.min(tool.download ? 1 : 4, Math.max(1, (navigator.hardwareConcurrency || 2) - 1), jobs.length)
   await Promise.all(Array.from({ length: lanes }, lane))
   return results
 }
