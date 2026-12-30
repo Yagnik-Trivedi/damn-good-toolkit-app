@@ -49,7 +49,7 @@ await Promise.all([
   check('every image tool works on a real browser image', async () => {
     const needsText = { text: 'x', pattern: 'x-{n}' }
     const broken: string[] = []
-    for (const t of (await getTools()).filter((t) => t.category === 'image' && t.accept.includes('png'))) {
+    for (const t of (await getTools()).filter((t) => t.category === 'image' && t.accept.includes('png') && t.id !== 'image-to-text')) {
       const options = Object.fromEntries(Object.entries(needsText).filter(([k]) => t.options.some((o) => o.key === k)))
       const [r] = await run(t.id, t.mode === 'all' ? [png, png] : [png], options)
       if (r.error || !r.output.length) broken.push(`${t.id}: ${r.error} ${r.detail}`)
@@ -57,6 +57,15 @@ await Promise.all([
     if (broken.length) throw broken.join('\n')
     return true
   }),
+  check('read text in a picture and a scan', async () => {
+    // Drawn as a picture, so the words can only come from text recognition.
+    const [scan] = [await one('grayscale-pdf', await one('text-to-pdf', new File(['Damn good toolkit 2026'], 'a.txt'), { font: 24 }))]
+    const words = await (await one('image-to-text', await one('pdf-to-images', scan))).text()
+    const layered = await (await one('pdf-to-text', await one('searchable-pdf', scan))).text()
+    if (!/good toolkit 2026/i.test(words) || !/good\s+toolkit\s+2026/i.test(layered)) throw JSON.stringify([words, layered])
+    return true
+  }),
+  check('gujarati in a pdf', async () => (await one('text-to-pdf', new File(['નમસ્તે, કેમ છો?'], 'a.txt'))).size > 3000),
   check('one bad file does not stop the rest', async () => {
     const r = await run('convert', [png, new File(['junk'], 'bad.png'), png], {})
     return !r[0].error && !!r[1].error && !r[2].error
