@@ -80,6 +80,12 @@ export async function mediaChecks(check: Check) {
     () => shape('volume', 'video-volume', {}, (i) => near(i.seconds, 4) && i.sound),
     () => shape('colours', 'adjust-video', { saturation: 0 }, (i) => near(i.seconds, 4) && i.sound),
     () => shape('watermark', 'watermark-video', { text: '@me' }, (i) => near(i.seconds, 4) && i.sound),
+    () => check('erase a mark', async () => {
+      const [marked] = await go('watermark-video', [clip], { text: 'XXXX', position: 'center', size: 30, color: '#00ff00', opacity: 100 })
+      const [clean] = await go('erase-video-mark', [marked], { x: 10, y: 20, width: 80, height: 60 })
+      const saw = await color((await go('video-frame', [clean], { time: '1' }))[0])
+      return must(saw === 'red' && (await inspect(clean)).sound, saw)
+    }),
     () => shape('join', 'join-videos', {}, (i) => near(i.seconds, 8, 0.4) && i.sound, [clip, clip]),
     () => shape('compress', 'compress-video', { height: '360' }, (i) => near(i.seconds, 4)),
     () => shape('compress audio', 'compress-audio', { mono: true }, (i) => near(i.seconds, 4) && !i.width),
