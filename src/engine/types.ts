@@ -22,7 +22,8 @@ export type OptionDef =
 
 export type OptionValues = Record<string, any>
 
-export interface Tool {
+/** Everything the interface needs to know about a tool. */
+export interface ToolInfo {
   id: string
   name: string
   description: string
@@ -32,6 +33,9 @@ export interface Tool {
   /** each: runs once per file. all: runs once with every file, in the user's order. */
   mode: 'each' | 'all'
   options: OptionDef[]
+}
+
+export interface Tool extends ToolInfo {
   run(files: FileData[], options: OptionValues): Promise<FileData[]>
 }
 
