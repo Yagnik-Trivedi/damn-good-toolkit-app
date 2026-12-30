@@ -9,7 +9,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:browser": "node scripts/browser-check.mjs",
-    "server": "node server/index.ts"
+    "server": "node server/index.ts",
+    "models": "node scripts/get-models.mjs"
   },
   "dependencies": {
     "@jsquash/avif": "^2.1.1",
@@ -29,6 +30,7 @@
     "heic-to": "^1.6.7",
     "imagetracerjs": "^1.2.6",
     "mediabunny": "^1.66.8",
+    "onnxruntime-web": "^1.31.1",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.5.438",
     "svgo": "^4.1.0",

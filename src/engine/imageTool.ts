@@ -1,6 +1,6 @@
 import { decode, encode, IMAGE_INPUTS, sameFormat } from './codecs'
 import { rename } from './names'
-import type { OptionDef, OptionValues, Raster, Tool } from './types'
+import type { OptionDef, OptionValues, Raster, RunContext, Tool } from './types'
 
 const OUTPUT: OptionDef[] = [
   {
@@ -16,18 +16,19 @@ interface Spec {
   description: string
   options?: OptionDef[]
   /** Used when the result needs transparency that JPG and BMP cannot store. */
-  needsAlpha?: boolean
-  apply(image: Raster, options: OptionValues): Raster | Promise<Raster>
+  needsAlpha?: boolean | ((options: OptionValues) => boolean)
+  download?: number
+  apply(image: Raster, options: OptionValues, context: RunContext): Raster | Promise<Raster>
 }
 
 /** Wraps a pixel operation with decoding, saving and the standard output options. */
-export const imageTool = ({ id, name, description, options = [], needsAlpha, apply }: Spec): Tool => ({
-  id, name, description, category: 'image', accept: IMAGE_INPUTS, mode: 'each',
+export const imageTool = ({ id, name, description, options = [], needsAlpha, download, apply }: Spec): Tool => ({
+  id, name, description, category: 'image', accept: IMAGE_INPUTS, mode: 'each', ...(download && { download }),
   options: [...options, ...OUTPUT],
-  async run([file], o) {
+  async run([file], o, context) {
     let format = o.format === 'same' ? sameFormat(file.bytes) : o.format
-    if (needsAlpha && ['jpg', 'bmp'].includes(format)) format = 'png'
-    const result = await apply(await decode(file), o)
+    if ((typeof needsAlpha === 'function' ? needsAlpha(o) : needsAlpha) && ['jpg', 'bmp'].includes(format)) format = 'png'
+    const result = await apply(await decode(file), o, context)
     return [{ name: rename(file.name, format, `-${id}`), bytes: await encode(result, format, o.quality) }]
   },
 })
