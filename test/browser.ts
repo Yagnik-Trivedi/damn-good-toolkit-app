@@ -1,5 +1,6 @@
 // Open /test/browser.html with "npm run dev". Checks what Node cannot: workers, WebAssembly loading and cancelling.
 import { getTools, run } from '../src/engine/client'
+import { mediaChecks } from './media'
 
 const lines: string[] = []
 const check = async (name: string, fn: () => Promise<unknown>) => {
@@ -44,4 +45,5 @@ await Promise.all([
     return job.then(() => false, (e) => e.name === 'AbortError')
   }),
 ])
+await mediaChecks(check)
 document.querySelector('#out')!.textContent = [...lines, `done ${lines.filter((l) => l.startsWith('FAIL')).length} failed`].join('\n')
