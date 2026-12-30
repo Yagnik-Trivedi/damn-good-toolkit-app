@@ -2,7 +2,7 @@ import { extOf } from './names'
 import { encodeBmp, encodeIco } from './containers'
 import { detect } from './detect'
 import { decodeGif, encodeGif } from './gif'
-import { blank, flatten, paste } from './raster'
+import { blank, flatten, paste, plain } from './raster'
 import { type Bytes, type FileData, type Raster, UserError } from './types'
 
 export const IMAGE_INPUTS = ['jpg', 'jpeg', 'png', 'webp', 'avif', 'gif', 'bmp', 'tif', 'tiff', 'heic', 'heif', 'ico', 'svg']
@@ -15,7 +15,9 @@ export function sameFormat(bytes: Bytes): string {
 }
 
 /** Decodes the first frame or page, with phone rotation applied. Codecs load only when needed. */
-export async function decode({ name, bytes }: FileData): Promise<Raster> {
+export const decode = async (file: FileData): Promise<Raster> => plain(await decodeAny(file))
+
+async function decodeAny({ name, bytes }: FileData): Promise<Raster> {
   const format = detect(bytes)
   const buffer = bytes.slice().buffer
   try {
@@ -93,7 +95,7 @@ export async function resize(image: Raster, width: number, height: number): Prom
   height = Math.max(1, Math.round(height))
   if (width === image.width && height === image.height) return image
   blank(width, height) // enforces the size limit
-  return (await (await import('@jsquash/resize')).default(image as ImageData, { width, height })) as Raster
+  return plain(await (await import('@jsquash/resize')).default(image as ImageData, { width, height }))
 }
 
 /** Scales to fit inside a square and centres it on transparency. */

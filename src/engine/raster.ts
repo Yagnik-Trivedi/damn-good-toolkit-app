@@ -3,6 +3,9 @@ import { type Raster, UserError } from './types'
 // Browsers fail unpredictably beyond roughly this size, so stop early with a clear message.
 const MAX_PIXELS = 200_000_000
 
+/** Browser ImageData loses its width and height when copied with { ...image }, so tools only ever get plain objects. */
+export const plain = ({ width, height, data }: Raster | ImageData): Raster => ({ width, height, data: data as Raster['data'] })
+
 export function blank(width: number, height: number, [r, g, b, a]: number[] = [0, 0, 0, 0]): Raster {
   if (width < 1 || height < 1) throw new UserError('The image would be empty.')
   if (width * height > MAX_PIXELS) throw new UserError(`${width} x ${height} is too large to process.`)
