@@ -1,0 +1,65 @@
+import { getTool } from './registry'
+import type { FileData, OptionValues } from './types'
+import type { Reply } from './worker'
+
+export interface JobResult {
+  /** The files that went in: one for "each" tools, all of them for "all" tools. */
+  input: File[]
+  output: FileData[]
+  error?: string
+}
+
+export interface RunOptions {
+  signal?: AbortSignal
+  /** Called as each job finishes, so results can appear one by one. */
+  onResult?: (result: JobResult, done: number, total: number) => void
+}
+
+/** Runs a tool in background workers. One bad file never stops the rest. */
+export async function run(toolId: string, files: File[], options: OptionValues, { signal, onResult }: RunOptions = {}): Promise<JobResult[]> {
+  const tool = getTool(toolId)
+  if (!tool) throw new Error(`Unknown tool: ${toolId}`)
+  const jobs = tool.mode === 'each' ? files.map((f) => [f]) : [files]
+  const results: JobResult[] = []
+  let next = 0
+  let done = 0
+
+  async function lane() {
+    let worker: Worker | undefined
+    try {
+      while (next < jobs.length) {
+        signal?.throwIfAborted()
+        const i = next++
+        worker ??= new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
+        const reply = await send(worker, { tool: toolId, files: jobs[i], options }, signal)
+        if (!reply.ok && reply.crashed) {
+          worker.terminate()
+          worker = undefined
+        }
+        results[i] = { input: jobs[i], output: reply.ok ? reply.files : [], error: reply.ok ? undefined : reply.error }
+        onResult?.(results[i], ++done, jobs.length)
+      }
+    } finally {
+      worker?.terminate()
+    }
+  }
+
+  // Few lanes on purpose: each decoded photo can take 50-200 MB of memory.
+  const lanes = Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 2) - 1), jobs.length)
+  await Promise.all(Array.from({ length: lanes }, lane))
+  return results
+}
+
+function send(worker: Worker, job: object, signal?: AbortSignal): Promise<Reply & { crashed?: boolean }> {
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(signal!.reason)
+    signal?.addEventListener('abort', abort, { once: true })
+    const finish = (reply: Reply & { crashed?: boolean }) => {
+      signal?.removeEventListener('abort', abort)
+      resolve(reply)
+    }
+    worker.onmessage = (e: MessageEvent<Reply>) => finish(e.data)
+    worker.onerror = () => finish({ ok: false, error: 'This file needs more memory than the browser allows.', crashed: true })
+    worker.postMessage(job)
+  })
+}
