@@ -12,6 +12,8 @@ Needs Node 22 or newer.
 npm install
 npm test
 npm run typecheck
+npm run test:browser   # checks in real Chrome
+npm run server         # only for "Save from a link"
 ```
 
 ## How it fits together
