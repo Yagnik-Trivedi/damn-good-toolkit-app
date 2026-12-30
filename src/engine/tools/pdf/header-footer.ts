@@ -1,6 +1,7 @@
 import { parsePages } from '../../ranges'
 import { UserError } from '../../types'
-import { drawText, helvetica, pagesOption, pdfTool, view } from '../../pdf'
+import { pagesOption, pdfTool, view } from '../../pdf'
+import { textPen } from '../../pdfText'
 
 export default pdfTool({
   id: 'header-footer',
@@ -15,13 +16,13 @@ export default pdfTool({
   ],
   async apply(doc, o) {
     if (!o.header && !o.footer) throw new UserError('Enter a header or a footer.')
-    const font = await helvetica(doc, o.header + o.footer)
+    const pen = await textPen(doc, o.header + o.footer)
     for (const i of new Set(parsePages(o.pages, doc.getPageCount()))) {
       const page = doc.getPage(i)
       const { width, height } = view(page)
-      const centre = (text: string) => (width - font.widthOfTextAtSize(text, o.size)) / 2
-      if (o.header) drawText(page, font, o.header, centre(o.header), height - 28 - o.size * 0.7, o as never)
-      if (o.footer) drawText(page, font, o.footer, centre(o.footer), 28, o as never)
+      const centre = (text: string) => (width - pen.width(text, o.size)) / 2
+      if (o.header) await pen.draw(page, o.header, centre(o.header), height - 28 - o.size * 0.7, o as never)
+      if (o.footer) await pen.draw(page, o.footer, centre(o.footer), 28, o as never)
     }
   },
 })

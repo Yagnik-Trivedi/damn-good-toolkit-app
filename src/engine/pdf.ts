@@ -1,6 +1,5 @@
-import { degrees, type PDFFont, PDFDocument, type PDFPage, rgb, StandardFonts } from 'pdf-lib'
+import { PDFDocument, type PDFPage } from 'pdf-lib'
 import { rename } from './names'
-import { parseColor } from './options'
 import { type Bytes, type FileData, type OptionDef, type OptionValues, type Tool, UserError } from './types'
 
 export async function loadPdf({ name, bytes }: FileData): Promise<PDFDocument> {
@@ -57,31 +56,6 @@ export function view(page: PDFPage) {
     return { x: box.x + px, y: box.y + py }
   }
   return { width, height, turn, place }
-}
-
-export interface TextStyle {
-  size: number
-  color?: string
-  opacity?: number
-  angle?: number
-}
-
-/** Draws text so it reads upright even on rotated pages. (x, y) is measured from the visible bottom-left. */
-export function drawText(page: PDFPage, font: PDFFont, text: string, x: number, y: number, { size, color = '#000000', opacity = 1, angle = 0 }: TextStyle) {
-  const { place, turn } = view(page)
-  const [r, g, b] = parseColor(color).map((v) => v / 255)
-  page.drawText(text, { ...place(x, y), font, size, opacity, color: rgb(r, g, b), rotate: degrees(turn + angle) })
-}
-
-export async function helvetica(doc: PDFDocument, text: string, bold = false): Promise<PDFFont> {
-  const font = await doc.embedFont(bold ? StandardFonts.HelveticaBold : StandardFonts.Helvetica)
-  // ponytail: built-in font covers Western European text only; embed Noto fonts with shaping for Hindi, Gujarati, etc.
-  try {
-    font.encodeText(text.replace(/\s/g, ' '))
-  } catch {
-    throw new UserError('This text has letters that are not supported in PDFs yet. English and most European languages work.')
-  }
-  return font
 }
 
 export const PAGE_SIZES: Record<string, [number, number]> = {

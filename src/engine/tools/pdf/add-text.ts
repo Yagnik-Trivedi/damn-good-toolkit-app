@@ -1,4 +1,5 @@
-import { drawText, helvetica, pagesOption, pdfTool, view } from '../../pdf'
+import { pagesOption, pdfTool, view } from '../../pdf'
+import { textPen } from '../../pdfText'
 import { parsePages } from '../../ranges'
 
 export default pdfTool({
@@ -14,11 +15,11 @@ export default pdfTool({
     pagesOption(),
   ],
   async apply(doc, o) {
-    const font = await helvetica(doc, o.text)
+    const pen = await textPen(doc, o.text)
     for (const i of new Set(parsePages(o.pages, doc.getPageCount()))) {
       const page = doc.getPage(i)
       const { width, height } = view(page)
-      drawText(page, font, o.text, (width * o.x) / 100, height * (1 - o.y / 100) - o.size * 0.75, { size: o.size, color: o.color })
+      await pen.draw(page, o.text, (width * o.x) / 100, height * (1 - o.y / 100) - o.size * 0.75, { size: o.size, color: o.color })
     }
   },
 })

@@ -7,6 +7,8 @@ it('numbers the chosen pages in order', async () => {
   expect(await textOf(out)).toEqual(['one', 'two P 1/2', 'three P 2/2'])
 })
 
-it('explains unsupported letters', async () => {
-  await expect(runTool('page-numbers', [await makePdf(1)], { format: 'પાનું {n}' })).rejects.toThrow('not supported')
+it('numbers in other scripts', async () => {
+  const [out] = await runTool('page-numbers', [await makePdf(2)], { format: 'પાનું {n}' })
+  expect(await textOf(out)).toEqual(['one', 'two'])
+  expect(await runTool('extract-images', [out])).toHaveLength(2)
 })

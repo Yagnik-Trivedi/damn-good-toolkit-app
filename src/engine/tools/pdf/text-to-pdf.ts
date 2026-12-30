@@ -1,7 +1,8 @@
 import { PDFDocument } from 'pdf-lib'
 import { rename } from '../../names'
 import type { Tool } from '../../types'
-import { PAGE_SIZES, drawText, helvetica, pageSizeChoices, savePdf } from '../../pdf'
+import { PAGE_SIZES, pageSizeChoices, savePdf } from '../../pdf'
+import { textPen } from '../../pdfText'
 
 function wrap(line: string, max: number, width: (s: string) => number): string[] {
   const out = ['']
@@ -34,15 +35,15 @@ export default {
   async run([file], o) {
     const text = new TextDecoder().decode(file.bytes).replaceAll('\t', '    ')
     const doc = await PDFDocument.create()
-    const font = await helvetica(doc, text)
+    const pen = await textPen(doc, text)
     const [w, h] = PAGE_SIZES[o.size]
     const margin = 56
-    const width = (s: string) => font.widthOfTextAtSize(s, o.font)
+    const width = (s: string) => pen.width(s, o.font)
     const lines = text.split(/\r?\n/).flatMap((line) => wrap(line, w - 2 * margin, width))
     const perPage = Math.floor((h - 2 * margin) / (o.font * 1.4))
     for (let i = 0; i < lines.length; i += perPage) {
       const page = doc.addPage([w, h])
-      lines.slice(i, i + perPage).forEach((line, n) => line && drawText(page, font, line, margin, h - margin - o.font - n * o.font * 1.4, { size: o.font }))
+      for (const [n, line] of lines.slice(i, i + perPage).entries()) if (line) await pen.draw(page, line, margin, h - margin - o.font - n * o.font * 1.4, { size: o.font })
     }
     return [{ name: rename(file.name, 'pdf'), bytes: await savePdf(doc) }]
   },
