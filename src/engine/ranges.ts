@@ -15,3 +15,18 @@ export function parseGroups(text: string, count: number): number[][] {
 }
 
 export const parsePages = (text: string, count: number) => parseGroups(text, count).flat()
+
+export type Box = [x: number, y: number, width: number, height: number]
+
+/** "1: 10, 20, 30, 5; 1: 50, 50, 10, 10" -> boxes by page. Numbers are percentages from the top left. */
+export function parseAreas(text: string, count: number): Map<number, Box[]> {
+  const areas = new Map<number, Box[]>()
+  for (const part of text.split(';').filter((s) => s.trim())) {
+    const n = part.split(/[:,]/).map((s) => (s.trim() ? Number(s) : NaN))
+    if (n.length !== 5 || !n.every((v) => v >= 0) || !n[3] || !n[4]) throw new UserError(`"${part.trim()}" should be page: left, top, width, height`)
+    if (!Number.isInteger(n[0]) || n[0] < 1 || n[0] > count) throw new UserError(`Page ${n[0]} does not exist. This file has ${count} pages.`)
+    areas.set(n[0] - 1, [...(areas.get(n[0] - 1) ?? []), n.slice(1) as Box])
+  }
+  if (!areas.size) throw new UserError('Mark at least one area on the page.')
+  return areas
+}
