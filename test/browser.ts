@@ -35,6 +35,28 @@ await Promise.all([
     const [bad] = await run('unlock-pdf', [locked], { password: 'y' })
     return /Wrong password/.test(bad.error!) && (await one('unlock-pdf', locked, { password: 'x' })).size > 0
   }),
+  check('pdf page to image and text', async () => {
+    const pdf = await one('text-to-pdf', new File(['Hello print shop'], 'a.txt'))
+    const image = await createImageBitmap(await one('pdf-to-images', pdf, { dpi: '96' }))
+    const words = await (await one('pdf-to-text', pdf)).text()
+    return image.width === 794 && words.includes('Hello print shop')
+  }),
+  check('redact and watermark', async () => {
+    const pdf = await one('text-to-pdf', new File(['Secret'], 'a.txt'))
+    const [r] = await run('pdf-to-text', [await one('redact-pdf', pdf, { areas: '1: 0, 0, 100, 20' })], {})
+    return /no text/.test(r.error!) && (await one('watermark-image', png, { text: 'me' })).size > 0
+  }),
+  check('every image tool works on a real browser image', async () => {
+    const needsText = { text: 'x', pattern: 'x-{n}' }
+    const broken: string[] = []
+    for (const t of (await getTools()).filter((t) => t.category === 'image' && t.accept.includes('png'))) {
+      const options = Object.fromEntries(Object.entries(needsText).filter(([k]) => t.options.some((o) => o.key === k)))
+      const [r] = await run(t.id, t.mode === 'all' ? [png, png] : [png], options)
+      if (r.error || !r.output.length) broken.push(`${t.id}: ${r.error} ${r.detail}`)
+    }
+    if (broken.length) throw broken.join('\n')
+    return true
+  }),
   check('one bad file does not stop the rest', async () => {
     const r = await run('convert', [png, new File(['junk'], 'bad.png'), png], {})
     return !r[0].error && !!r[1].error && !r[2].error
