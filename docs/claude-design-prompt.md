@@ -90,7 +90,7 @@ These replace the plain options panel where direct manipulation is better:
 - *Everyday:* Convert image, Compress image, Resize image, Crop image, Crop to shape, Rotate, Flip, Straighten or tilt
 - *Clean up:* Remove hidden photo data, Hide part of an image, Trim empty edges, Colour to transparent, Fill transparent background, Remove background (AI), Upscale (AI)
 - *Look:* Adjust light and colour, Black and white, Pure black and white, Sepia, Invert, Two-colour effect, Posterize, Vignette, Blur, Sharpen, Change opacity
-- *Frame:* Add border, Round corners, Fit into a square, Watermark
+- *Frame:* Add border, Round corners, Fit into a square, Watermark, Remove watermark or object
 - *Combine:* Photo collage, Join images, Images to GIF, GIF to images
 - *Handy:* Passport photo, Website icon set, Colour palette, Remove duplicate photos, Bulk rename, Image to text
 
@@ -108,12 +108,21 @@ These replace the plain options panel where direct manipulation is better:
 - *Everyday:* Convert video, Compress video, Trim, Resize, Crop, Rotate and flip
 - *Pictures:* Video to frames, Video to GIF, GIF to video, Images to video, Save one frame
 - *Sound:* Extract audio, Remove sound, Replace or add sound, Change volume
-- *Change:* Speed up or slow down, Reverse, Join videos, Split video, Watermark, Adjust light and colour, Change frame rate, Remove hidden data
+- *Change:* Speed up or slow down, Reverse, Join videos, Split video, Watermark, Remove watermark, Adjust light and colour, Change frame rate, Remove hidden data
 
 **Audio**
 - *Everyday:* Convert audio, Compress audio, Trim, Join, Split
 - *Change:* Volume, Even out loudness, Fade in and out, Speed, Reverse, Mono or stereo, Remove silence
 - *Extra:* Record voice, Waveform image, Edit song details
+
+**Save from a link** (its own page, `#/link`, and a paste target on the home page)
+- Paste a link to a file or web page. Show what was found as a grid grouped into images, video, audio and PDF, with tick boxes, Select all, Save selected, and "Open in a tool".
+- States: looking, found, nothing found, site does not allow it, link not valid.
+- This uses our server to fetch the public file, so say so. Add one calm line: "Save only what you own or have permission to use."
+- Do not show logos of YouTube, Instagram or other platforms, or suggest that they work.
+- Mock it with `mockLink.find(url)`, which resolves to `[{ url, type: 'image' | 'video' | 'audio' | 'pdf' }]`, and `mockLink.save(item)`, which resolves to a `File`.
+
+**Remove watermark or object** exists for both images and videos. Use the area picker, plus a choice between erasing everything in the area and only one colour, with an eyedropper. Add the line: "For pictures and videos you own."
 
 \* These need a server. Mark them clearly **before** a file is chosen: "This tool uploads your file. It is deleted after conversion." Everywhere else, show that the file stays on the device. AI tools download a model on first use, so show its size and progress.
 
@@ -162,7 +171,7 @@ mockEngine.run(toolId, files, options, {
 ```
 
 - Have the mock take realistic time and fail about 1 file in 15, so the progress and error states can be seen.
-- Use hash routes: `#/`, `#/tool/compress`, `#/workflows`, `#/settings`, `#/about`.
+- Use hash routes: `#/`, `#/tool/compress`, `#/workflows`, `#/link`, `#/settings`, `#/about`.
 - Use real semantic elements: `button`, `label`, `dialog`, `input`. Add `data-part="dropzone"`, `"file-list"`, `"options"`, `"run"`, `"progress"`, `"results"` to those regions.
 - Insert file names and other user text with `textContent`, never `innerHTML`.
 - Use inline SVG icons in one consistent style, defined once and reused.
