@@ -1,21 +1,35 @@
-// The only part of the toolkit that needs a server. Run it with: npm run server
+// Serves the app and the few tools that a browser cannot do alone. Run it with: npm run server
 import { createServer, type Server, type ServerResponse } from 'node:http'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { pathToFileURL } from 'node:url'
+import { officeToPdf, pageToPdf, readBody } from './convert.ts'
 import { type FetchOptions, LinkError, open } from './fetch.ts'
 import { findMedia, typeOf } from './media.ts'
+import { createProxy } from './proxy.ts'
+import { sendFile } from './static.ts'
 
 const MAX_BYTES = 500_000_000
 const PER_MINUTE = 120
+/** Converting is heavy, so each one counts as several requests. */
+const CONVERSION_COST = 8
+
+export interface AppOptions extends FetchOptions {
+  /** Address of the Gotenberg container. Office and web page conversion are off without it. */
+  converter?: string
+  /** Folder of the built app. */
+  root?: string
+  /** Set only behind a proxy of your own. Otherwise visitors could pretend to be someone else. */
+  trustProxy?: boolean
+}
 
 const json = (res: ServerResponse, status: number, body: unknown) => {
   res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' })
   res.end(JSON.stringify(body))
 }
 
-export function createApp(options: FetchOptions = {}): Server {
-  // ponytail: counts live in this one process, and behind a proxy every visitor shares its address; use the host's rate limiting when deploying
+export function createApp(options: AppOptions = {}): Server {
+  // ponytail: counts live in this one process; use a shared store if there are ever several
   const hits = new Map<string, number>()
   setInterval(() => hits.clear(), 60_000).unref()
 
@@ -24,15 +38,27 @@ export function createApp(options: FetchOptions = {}): Server {
     res.on('close', () => stop.abort())
     try {
       const { pathname, searchParams } = new URL(req.url ?? '/', 'http://localhost')
-      if (req.method !== 'GET' || !['/api/find', '/api/file'].includes(pathname)) throw new LinkError('Not found', 404)
+      if (!pathname.startsWith('/api/')) {
+        if (['GET', 'HEAD'].includes(req.method!) && options.root && (await sendFile(options.root, pathname, req, res))) return
+        throw new LinkError('Not found', 404)
+      }
+      const route = `${req.method} ${pathname.slice(5)}`
+      if (!['GET find', 'GET file', 'GET page', 'POST office'].includes(route)) throw new LinkError('Not found', 404)
       // Browsers always send this, so other websites cannot use us as their free download service.
       if (req.headers['sec-fetch-site'] !== 'same-origin') throw new LinkError('This only works from the toolkit itself.', 403)
-      const visitor = req.socket.remoteAddress ?? ''
-      hits.set(visitor, (hits.get(visitor) ?? 0) + 1)
-      if (hits.get(visitor)! > PER_MINUTE) throw new LinkError('Too many downloads at once. Wait a minute and try again.', 429)
+      const visitor = (options.trustProxy && String(req.headers['x-forwarded-for'] ?? '').split(',').at(-1)?.trim()) || (req.socket.remoteAddress ?? '')
+      hits.set(visitor, (hits.get(visitor) ?? 0) + (/page|office/.test(route) ? CONVERSION_COST : 1))
+      if (hits.get(visitor)! > PER_MINUTE) throw new LinkError('Too many requests at once. Wait a minute and try again.', 429)
 
       const link = searchParams.get('url') ?? ''
-      if (pathname === '/api/find') return json(res, 200, await findMedia(link, { ...options, signal: stop.signal }))
+      if (route === 'POST office' || route === 'GET page') {
+        const pdf = route === 'GET page'
+          ? await pageToPdf(options.converter, link, stop.signal)
+          : await officeToPdf(options.converter, searchParams.get('name') ?? '', await readBody(req), stop.signal)
+        res.writeHead(200, { 'content-type': 'application/pdf', 'content-length': pdf.length, 'content-disposition': 'attachment', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' })
+        return res.end(pdf)
+      }
+      if (route === 'GET find') return json(res, 200, await findMedia(link, { ...options, signal: stop.signal }))
 
       const { url, response } = await open(link, { ...options, signal: stop.signal })
       const type = response.headers['content-type']
@@ -61,6 +87,7 @@ export function createApp(options: FetchOptions = {}): Server {
     } catch (e) {
       if (res.headersSent || res.destroyed) return void res.destroy()
       if (!(e instanceof LinkError)) console.error(e)
+      if (!req.complete) res.setHeader('connection', 'close') // the rest of a refused upload is not wanted
       json(res, e instanceof LinkError ? e.status : 500, { error: e instanceof LinkError ? e.message : 'Something went wrong.' })
     }
   })
@@ -68,5 +95,9 @@ export function createApp(options: FetchOptions = {}): Server {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const port = Number(process.env.PORT ?? 8787)
-  createApp().listen(port, () => console.log(`Listening on http://localhost:${port}`))
+  const { CONVERTER_URL: converter, PROXY_PORT, TRUST_PROXY } = process.env
+  createApp({ converter, root: 'dist', trustProxy: TRUST_PROXY === '1' }).listen(port, () => console.log(`Listening on http://localhost:${port}`))
+  if (PROXY_PORT) createProxy().listen(Number(PROXY_PORT))
+  // Containers stop with this signal, and Node ignores it when it is process 1.
+  process.on('SIGTERM', () => process.exit())
 }

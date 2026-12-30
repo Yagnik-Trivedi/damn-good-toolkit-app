@@ -2,7 +2,7 @@
 import { lookup as dnsLookup } from 'node:dns'
 import http, { type IncomingMessage } from 'node:http'
 import https from 'node:https'
-import { BlockList, isIP } from 'node:net'
+import { BlockList, isIP, type LookupFunction } from 'node:net'
 
 /** An error whose message is safe to show to the user. */
 export class LinkError extends Error {
@@ -41,6 +41,15 @@ export interface FetchOptions {
 
 const PRIVATE = 'That link does not lead to a public website.'
 
+/** Checking inside the lookup means the address we approve is exactly the one we connect to. */
+export const guardedLookup = (allowPrivate = false): LookupFunction => (name, options, done) =>
+  dnsLookup(name, { ...options, all: true }, (error, found) => {
+    if (error) return done(error, '', 0)
+    if (!allowPrivate && !found.every((a) => isPublic(a.address))) return done(new LinkError(PRIVATE), '', 0)
+    if (options.all) return done(null, found)
+    done(null, found[0].address, found[0].family)
+  })
+
 function request(url: URL, { allowPrivate, signal }: FetchOptions): Promise<IncomingMessage> {
   if (!['http:', 'https:'].includes(url.protocol)) throw new LinkError('Only links that start with http or https work.')
   if (!allowPrivate && url.port) throw new LinkError(PRIVATE)
@@ -52,14 +61,7 @@ function request(url: URL, { allowPrivate, signal }: FetchOptions): Promise<Inco
       signal,
       timeout: 15_000,
       headers: { 'user-agent': 'DamnGoodToolkit/1.0', accept: '*/*', 'accept-encoding': 'identity' },
-      // Checking inside the lookup means the address we approve is exactly the one we connect to.
-      lookup: (name, options, done) =>
-        dnsLookup(name, { ...options, all: true }, (error, found) => {
-          if (error) return done(error, '', 0)
-          if (!allowPrivate && !found.every((a) => isPublic(a.address))) return done(new LinkError(PRIVATE), '', 0)
-          if (options.all) return done(null, found as never)
-          done(null, found[0].address, found[0].family)
-        }),
+      lookup: guardedLookup(allowPrivate),
     })
     req.on('response', resolve)
     req.on('timeout', () => req.destroy(new LinkError('That website took too long to answer.', 504)))

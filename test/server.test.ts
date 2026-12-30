@@ -1,9 +1,14 @@
-import { createServer, type Server } from 'node:http'
+import { createServer, request, type Server } from 'node:http'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { connect } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { isPublic, open } from '../server/fetch'
 import { createApp } from '../server/index'
 import { findInHtml } from '../server/media'
+import { createProxy } from '../server/proxy'
 
 describe('address checks', () => {
   it('allows public addresses only', () => {
@@ -46,7 +51,6 @@ describe('server', () => {
   afterAll(() => [site, app, strict].forEach((s) => s.close()))
   // fetch() will not let us set this header, which is exactly why the server can trust it.
   const get = async (base: string, path: string, link: string, origin = 'same-origin') => {
-    const { request } = await import('node:http')
     return new Promise<{ status: number; body: string; headers: Record<string, unknown> }>((done) =>
       request(`${base}/api/${path}?url=${encodeURIComponent(link)}`, { headers: { 'sec-fetch-site': origin } }, async (res) => {
         let body = ''
@@ -71,4 +75,90 @@ describe('server', () => {
     expect((await get(to, 'file', `${from}/a.png`, 'cross-site')).status).toBe(403)
     expect((await get(safe, 'file', `${from}/a.png`)).body).toContain('public website')
   })
+})
+
+const listen = (s: Server) => new Promise<number>((done) => s.listen(0, '127.0.0.1', () => done((s.address() as AddressInfo).port)))
+interface Answer { status: number; body: string; headers: Record<string, unknown> }
+const ask = (port: number, path: string, method = 'GET', body = '', headers: Record<string, string> = { 'sec-fetch-site': 'same-origin' }) =>
+  new Promise<Answer>((done, fail) => {
+    const req = request({ host: '127.0.0.1', port, path, method, headers, agent: false }, async (res) => {
+      let text = ''
+      for await (const c of res) text += c
+      done({ status: res.statusCode!, body: text, headers: res.headers })
+    })
+    req.on('error', fail)
+    req.end(body)
+  })
+
+describe('conversion', () => {
+  let seen = ''
+  let answer = 200
+  const converter = createServer(async (req, res) => {
+    seen = `${req.url} `
+    for await (const c of req) seen += c
+    res.writeHead(answer).end('%PDF')
+  })
+  let [port, off] = [0, 0]
+  const servers: Server[] = [converter]
+  beforeAll(async () => {
+    const app = createApp({ converter: `http://127.0.0.1:${await listen(converter)}` })
+    const none = createApp()
+    servers.push(app, none)
+    ;[port, off] = await Promise.all([listen(app), listen(none)])
+  })
+  afterAll(() => servers.forEach((s) => s.close()))
+
+  it('passes files on without their names', async () => {
+    const r = await ask(port, `/api/office?name=${encodeURIComponent('Salary of Asha.DOCX')}`, 'POST', 'words')
+    expect([r.status, r.body, r.headers['content-type']]).toEqual([200, '%PDF', 'application/pdf'])
+    expect(seen).toMatch(/libreoffice.*filename="file.docx".*words/s)
+    expect(seen).not.toContain('Asha')
+  })
+  it('explains what went wrong', async () => {
+    expect((await ask(port, '/api/office?name=a.exe', 'POST', 'x')).body).toContain('not a Word')
+    expect((await ask(port, '/api/office?name=a.docx', 'POST')).body).toContain('empty')
+    expect((await ask(port, '/api/page?url=file:///etc/passwd')).status).toBe(400)
+    expect((await ask(off, '/api/office?name=a.docx', 'POST', 'x')).status).toBe(503)
+    answer = 500
+    expect((await ask(port, '/api/office?name=a.docx', 'POST', 'x')).body).toContain('could not be converted')
+    answer = 200
+  })
+  it('refuses huge files, other sites and too many requests', async () => {
+    const big = { 'sec-fetch-site': 'same-origin', 'content-length': '60000000' }
+    expect(await ask(port, '/api/office?name=a.docx', 'POST', '', big).then((r) => r.status, () => 413)).toBe(413)
+    expect((await ask(port, '/api/office?name=a.docx', 'POST', 'x', {})).status).toBe(403)
+    const many = await Promise.all(Array.from({ length: 20 }, () => ask(port, '/api/page?url=https://example.com')))
+    expect(many.some((r) => r.status === 429)).toBe(true)
+  })
+})
+
+it('serves the app safely', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'dgt-site-'))
+  writeFileSync(join(root, 'index.html'), '<h1>hi</h1>')
+  writeFileSync(join(root, '..', 'dgt-secret.txt'), 'secret')
+  const app = createApp({ root })
+  const port = await listen(app)
+  const home = await ask(port, '/', 'GET', '', {})
+  expect([home.status, home.body, home.headers['cross-origin-opener-policy']]).toEqual([200, '<h1>hi</h1>', 'same-origin'])
+  for (const path of ['/../dgt-secret.txt', '/%2e%2e/dgt-secret.txt', '/..%2fdgt-secret.txt', '/..%5cdgt-secret.txt', '/%', '/none']) expect([path, (await ask(port, path)).status]).toEqual([path, 404])
+  app.close()
+})
+
+it('the converter can only reach public websites', async () => {
+  const site = createServer((_, res) => res.end('inside'))
+  const [proxy, open_] = [createProxy(), createProxy({ allowPrivate: true })]
+  const [to, strict, loose] = await Promise.all([site, proxy, open_].map(listen))
+  const tunnel = (port: number, target: string) => new Promise<string>((done) => {
+    const s = connect(port, '127.0.0.1', () => s.write(`CONNECT ${target} HTTP/1.1\r\nHost: x\r\n\r\n`))
+    s.once('data', (d) => (done(String(d).split('\r\n')[0]), s.destroy()))
+    s.once('close', () => done('closed'))
+    s.on('error', () => done('closed'))
+  })
+  expect((await ask(loose, `http://127.0.0.1:${to}/`)).body).toBe('inside')
+  expect(await tunnel(loose, `127.0.0.1:${to}`)).toContain('200')
+  for (const url of [`http://127.0.0.1:${to}/`, 'http://127.0.0.1/', 'http://[::1]/', 'http://169.254.169.254/', '/']) expect([url, (await ask(strict, url)).status]).toEqual([url, 403])
+  expect((await ask(strict, 'http://localhost/')).status).toBe(502)
+  for (const t of ['127.0.0.1:443', '[::1]:443', '10.0.0.1:443', '8.8.8.8:25', `127.0.0.1:${to}`]) expect([t, await tunnel(strict, t)]).toEqual([t, 'HTTP/1.1 403 Forbidden'])
+  expect(await tunnel(strict, 'localhost:443')).toBe('closed')
+  for (const s of [site, proxy, open_]) s.close()
 })
