@@ -1,5 +1,4 @@
-import { getTool } from './registry'
-import type { FileData, OptionValues } from './types'
+import type { FileData, OptionValues, ToolInfo } from './types'
 import type { Reply } from './worker'
 
 export interface JobResult {
@@ -15,9 +14,28 @@ export interface RunOptions {
   onResult?: (result: JobResult, done: number, total: number) => void
 }
 
+const startWorker = () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
+
+let list: Promise<ToolInfo[]> | undefined
+/** Asks a worker, so the page itself never loads the image and PDF libraries. */
+export const getTools = () =>
+  (list ??= new Promise((resolve, reject) => {
+    const worker = startWorker()
+    worker.onmessage = (e) => {
+      worker.terminate()
+      resolve(e.data)
+    }
+    worker.onerror = () => {
+      worker.terminate()
+      list = undefined
+      reject(new Error('The tools could not be loaded.'))
+    }
+    worker.postMessage('list')
+  }))
+
 /** Runs a tool in background workers. One bad file never stops the rest. */
 export async function run(toolId: string, files: File[], options: OptionValues, { signal, onResult }: RunOptions = {}): Promise<JobResult[]> {
-  const tool = getTool(toolId)
+  const tool = (await getTools()).find((t) => t.id === toolId)
   if (!tool) throw new Error(`Unknown tool: ${toolId}`)
   const jobs = tool.mode === 'each' ? files.map((f) => [f]) : [files]
   const results: JobResult[] = []
@@ -30,7 +48,7 @@ export async function run(toolId: string, files: File[], options: OptionValues, 
       while (next < jobs.length) {
         signal?.throwIfAborted()
         const i = next++
-        worker ??= new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
+        worker ??= startWorker()
         const reply = await send(worker, { tool: toolId, files: jobs[i], options }, signal)
         if (!reply.ok && reply.crashed) {
           worker.terminate()

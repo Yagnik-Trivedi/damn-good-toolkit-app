@@ -1,3 +1,4 @@
+import { toolInfo } from './registry'
 import { runTool } from './run'
 import { type FileData, type OptionValues, UserError } from './types'
 
@@ -8,7 +9,8 @@ export interface Job {
 }
 export type Reply = { ok: true; files: FileData[] } | { ok: false; error: string }
 
-self.onmessage = async ({ data }: MessageEvent<Job>) => {
+self.onmessage = async ({ data }: MessageEvent<Job | 'list'>) => {
+  if (data === 'list') return self.postMessage(toolInfo)
   let reply: Reply
   try {
     const files = await Promise.all(data.files.map(async (f) => ({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) })))
