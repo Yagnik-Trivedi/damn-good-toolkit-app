@@ -4,7 +4,7 @@ Copy everything below the line.
 
 ---
 
-Design the complete frontend for **Damn Good Toolkit**: a free website, installable as an app, with every image, SVG and PDF tool people normally hunt for across ten ad-filled sites.
+Design the complete frontend for **Damn Good Toolkit**: a free website, installable as an app, with every image, SVG, PDF, video and audio tool people normally hunt for across ten ad-filled sites.
 
 The processing engine is already being built separately. You are designing the interface. A developer will connect your HTML to the engine, so follow the "Handover rules" closely.
 
@@ -22,6 +22,7 @@ The processing engine is already being built separately. You are designing the i
 - A small-shop owner converting 300 product photos to WebP
 - A developer who needs a favicon set or a cleaned-up SVG
 - An office worker merging, signing and protecting PDFs
+- A creator trimming a clip, pulling out its frames, or saving its sound as MP3
 
 Many are not technical and many are on phones. The first screen must make sense in three seconds. Design for a 360 px wide phone and a 1440 px desktop with equal care.
 
@@ -34,10 +35,10 @@ Choose one distinctive visual direction and commit to it. Before you build, writ
 Please avoid what makes sites look generated:
 - purple/blue gradients, glowing blobs, glass cards, emoji as icons
 - a centred headline above three identical feature cards
-- a grid of 70 identical rounded cards as the whole homepage
+- a grid of 110 identical rounded cards as the whole homepage
 - fake numbers, testimonials, company logos or star ratings
 
-Colour can help people tell the three families apart (Image, SVG, PDF), but never rely on colour alone. Design light and dark themes properly rather than simply inverting one.
+Colour can help people tell the five families apart (Image, SVG, PDF, Video, Audio), but never rely on colour alone. Design light and dark themes properly rather than simply inverting one.
 
 Motion should explain what is happening: files landing, results arriving, pages reordering. Keep it under 250 ms and respect `prefers-reduced-motion`.
 
@@ -47,7 +48,7 @@ Copy is short, plain and human. Buttons say what they do: "Compress 24 images", 
 
 ### 1. Home
 - The hero **is** a working drop area: drop, paste, choose files, or choose a folder.
-- After files are dropped, suggest the tools that suit them. 12 JPGs → Compress, Convert, Images to PDF, Resize, Collage. 2 PDFs → Merge, Compress. This is the signature interaction, so make it excellent.
+- After files are dropped, suggest the tools that suit them. 12 JPGs → Compress, Convert, Images to PDF, Resize, Collage. 2 PDFs → Merge, Compress. A video → Compress, Trim, Video to frames, Extract audio. This is the signature interaction, so make it excellent.
 - Search with instant results (`/` or `Ctrl K`). It should understand intent: "make smaller", "jpg to pdf", "remove location", "200kb".
 - All tools, grouped by family and purpose, easy to scan. Popular tools get more weight than rare ones.
 - Recently used and favourite tools for returning visitors.
@@ -63,7 +64,7 @@ Design all of these states:
 5. **Done:** Download all (ZIP), download one, before → after size and percentage saved, "Use these results in another tool", start again
 6. **Partly failed:** one bad file never stops the rest. Show which failed, why in plain words, and Retry. Successful files stay downloadable.
 7. **Wrong file type:** say what is accepted and suggest a tool that fits
-8. **Very large job:** a calm warning that the device may run short of memory, with "Continue anyway"
+8. **Very large job:** (long videos especially) a calm warning that the device may run short of memory, with "Continue anyway"
 
 On phones the main action stays reachable at the bottom, and options open as a sheet.
 
@@ -75,6 +76,7 @@ These replace the plain options panel where direct manipulation is better:
 - **Page organiser** (reorder, rotate, delete, extract, split): page thumbnails, multi-select, drag to reorder, plus move buttons for keyboard and touch. Must cope with 300 pages.
 - **Ordered file list** (merge PDFs, images to PDF, GIF, join images): drag to reorder, sort by name or date, reverse
 - **Page canvas** (sign, add text, highlight, redact): place, move and resize items on a page; draw, type or upload a signature
+- **Timeline** (trim, cut, split, video to frames, video to GIF): player with a thumbnail strip, or a waveform for audio. Drag start and end handles, step one frame at a time, and type exact times. For frames, show live how many images the chosen rate will create, such as "5 per second × 12 s = 60 images".
 - **Workflow builder:** chain steps such as Resize → Watermark → WebP → ZIP, save as a preset, run on many files
 
 ### 4. Smaller screens
@@ -102,6 +104,17 @@ These replace the plain options panel where direct manipulation is better:
 - *Protect:* Add password, Remove password, Redact, Edit or clear document details
 - *Improve:* Compress PDF, Repair, Flatten, Black and white, Make scan searchable, Compare two PDFs
 
+**Video**
+- *Everyday:* Convert video, Compress video, Trim, Resize, Crop, Rotate and flip
+- *Pictures:* Video to frames, Video to GIF, GIF to video, Images to video, Save one frame
+- *Sound:* Extract audio, Remove sound, Replace or add sound, Change volume
+- *Change:* Speed up or slow down, Reverse, Join videos, Split video, Watermark, Adjust light and colour, Change frame rate, Remove hidden data
+
+**Audio**
+- *Everyday:* Convert audio, Compress audio, Trim, Join, Split
+- *Change:* Volume, Even out loudness, Fade in and out, Speed, Reverse, Mono or stereo, Remove silence
+- *Extra:* Record voice, Waveform image, Edit song details
+
 \* These need a server. Mark them clearly **before** a file is chosen: "This tool uploads your file. It is deleted after conversion." Everywhere else, show that the file stays on the device. AI tools download a model on first use, so show its size and progress.
 
 ## Tool data
@@ -113,7 +126,7 @@ Every tool is described by an object like this. **The options form must be gener
   id: 'compress',
   name: 'Compress image',
   description: 'Make images smaller by quality, or to fit under a file size.',
-  category: 'image',            // 'image' | 'svg' | 'pdf'
+  category: 'image',            // 'image' | 'svg' | 'pdf' | 'video' | 'audio'
   accept: ['jpg', 'jpeg', 'png', 'webp', 'avif', 'heic'],
   mode: 'each',                 // 'each' = one result per file, 'all' = files combined, order matters
   options: [
@@ -136,12 +149,13 @@ There are exactly five option types. Design a polished control for each:
 
 - Deliver **one self-contained HTML file** with CSS and plain JavaScript inside. No framework, no build step, no CSS library. Web fonts must have good system fallbacks.
 - Put all colours, spacing, radii, type sizes and motion in CSS custom properties, with both themes defined there.
-- Keep the tool list in one `const TOOLS = [...]` array using the shape above. Fully define at least these eight so every layout is demonstrated: `convert`, `compress`, `crop`, `collage`, `svg-recolor`, `images-to-pdf`, `merge-pdf`, `organise-pdf`. The rest may have empty `options`.
+- Keep the tool list in one `const TOOLS = [...]` array using the shape above. Fully define at least these ten so every layout is demonstrated: `convert`, `compress`, `crop`, `collage`, `svg-recolor`, `images-to-pdf`, `merge-pdf`, `organise-pdf`, `video-frames`, `trim-audio`. The rest may have empty `options`.
 - Put every fake behaviour in a single `mockEngine` object with exactly this function, so it can be swapped for the real engine:
 
 ```js
 // Resolves when finished. onResult fires once per completed job.
 mockEngine.run(toolId, files, options, {
+  onProgress(fraction, jobIndex) {},        // 0 to 1 within one file, for long video jobs
   signal,                                   // AbortSignal, for Cancel
   onResult(result, done, total) {}          // result = { input: File[], output: [{ name, bytes }], error?: string }
 })
