@@ -30,3 +30,21 @@ export function parseAreas(text: string, count: number): Map<number, Box[]> {
   if (!areas.size) throw new UserError('Mark at least one area on the page.')
   return areas
 }
+
+export interface Stroke {
+  page: number
+  points: [x: number, y: number][]
+}
+
+/** "1: 10 20, 30 40; 2: 5 5, 6 6" -> pen strokes. Numbers are percentages from the top left. */
+export function parseStrokes(text: string, count: number): Stroke[] {
+  const strokes = text.split(/[;\n]/).filter((s) => s.trim()).map((part) => {
+    const [, page, rest] = /^\s*(\d+)\s*:(.+)$/.exec(part) ?? []
+    const points = (rest ?? '').split(',').map((p) => p.trim().split(/\s+/).map(Number) as [number, number])
+    if (!points.every((p) => p.length === 2 && p.every(Number.isFinite))) throw new UserError(`"${part.trim().slice(0, 40)}" should be page: left top, left top`)
+    if (Number(page) < 1 || Number(page) > count) throw new UserError(`Page ${page} does not exist. This file has ${count} pages.`)
+    return { page: Number(page) - 1, points }
+  })
+  if (!strokes.length) throw new UserError('Draw at least one line.')
+  return strokes
+}
