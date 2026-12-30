@@ -4,9 +4,9 @@ Everything here is meant for version 1. Tool code lives in `src/engine/tools`.
 
 ## Still to build
 
-**Image:** remove background (AI), upscale (AI), image to text
+**Image:** remove background (AI), upscale (AI)
 
-**PDF:** highlight and draw, fill form, black and white, make scan searchable, compare two PDFs, text in Hindi and Gujarati
+**PDF:** freehand drawing, form answers in Hindi and Gujarati, copyable text in those scripts
 
 **Needs a server:** Word/Excel/PowerPoint to PDF, PDF to Word, web page to PDF
 
