@@ -1,0 +1,41 @@
+export type Bytes = Uint8Array<ArrayBuffer>
+
+export interface FileData {
+  name: string
+  bytes: Bytes
+}
+
+/** RGBA, 8 bits per channel: the same shape as the browser's ImageData. */
+export interface Raster {
+  width: number
+  height: number
+  data: Uint8ClampedArray<ArrayBuffer>
+}
+
+/** Describes one control. The UI draws its form from these. */
+export type OptionDef =
+  | { key: string; label: string; type: 'number'; default: number; min: number; max: number; step?: number; unit?: string }
+  | { key: string; label: string; type: 'select'; default: string; choices: { value: string; label: string }[] }
+  | { key: string; label: string; type: 'text'; default: string; placeholder?: string; secret?: boolean; required?: boolean }
+  | { key: string; label: string; type: 'color'; default: string }
+  | { key: string; label: string; type: 'boolean'; default: boolean }
+
+export type OptionValues = Record<string, any>
+
+export interface Tool {
+  id: string
+  name: string
+  description: string
+  category: 'image' | 'svg' | 'pdf'
+  /** Lower-case extensions without the dot. */
+  accept: string[]
+  /** each: runs once per file. all: runs once with every file, in the user's order. */
+  mode: 'each' | 'all'
+  options: OptionDef[]
+  run(files: FileData[], options: OptionValues): Promise<FileData[]>
+}
+
+/** An error whose message is safe and useful to show to the user. */
+export class UserError extends Error {
+  override name = 'UserError'
+}
