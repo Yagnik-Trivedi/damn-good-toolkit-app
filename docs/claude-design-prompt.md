@@ -1,6 +1,6 @@
 # Prompt for Claude Design
 
-Copy everything below the line.
+Copy everything below the line, and attach `design-inspiration.md` from this folder.
 
 ---
 
@@ -30,7 +30,7 @@ Many are not technical and many are on phones. The first screen must make sense 
 
 The name is cheeky and confident. The product should feel like a well-made physical tool: quick, solid, a little playful, never corporate.
 
-Choose one distinctive visual direction and commit to it. Before you build, write 3-4 sentences on the direction, typefaces, colours and the single most memorable visual idea.
+The attached design inspiration describes a recommended direction, a tiny print shop, with full motion guidance. Use it unless you have a clearly stronger idea. Choose one distinctive visual direction and commit to it. Before you build, write 3-4 sentences on the direction, typefaces, colours and the single most memorable visual idea.
 
 Please avoid what makes sites look generated:
 - purple/blue gradients, glowing blobs, glass cards, emoji as icons
@@ -40,7 +40,7 @@ Please avoid what makes sites look generated:
 
 Colour can help people tell the five families apart (Image, SVG, PDF, Video, Audio), but never rely on colour alone. Design light and dark themes properly rather than simply inverting one.
 
-Motion should explain what is happening: files landing, results arriving, pages reordering. Keep it under 250 ms and respect `prefers-reduced-motion`.
+Motion should explain what is happening: files landing, results arriving, pages reordering. Keep everyday motion under 250 ms, allow up to 500 ms for the few special moments in the inspiration file, and respect `prefers-reduced-motion`.
 
 Copy is short, plain and human. Buttons say what they do: "Compress 24 images", not "Submit".
 
