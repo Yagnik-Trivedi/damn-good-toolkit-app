@@ -3,6 +3,13 @@ export type Bytes = Uint8Array<ArrayBuffer>
 export interface FileData {
   name: string
   bytes: Bytes
+  /** Set for video and audio, which are read from disk in pieces. bytes is then empty. */
+  blob?: Blob
+}
+
+export interface RunContext {
+  /** 0 to 1 */
+  progress(fraction: number): void
 }
 
 /** RGBA, 8 bits per channel: the same shape as the browser's ImageData. */
@@ -27,7 +34,7 @@ export interface ToolInfo {
   id: string
   name: string
   description: string
-  category: 'image' | 'svg' | 'pdf'
+  category: 'image' | 'svg' | 'pdf' | 'video' | 'audio'
   /** Lower-case extensions without the dot. */
   accept: string[]
   /** each: runs once per file. all: runs once with every file, in the user's order. */
@@ -36,7 +43,7 @@ export interface ToolInfo {
 }
 
 export interface Tool extends ToolInfo {
-  run(files: FileData[], options: OptionValues): Promise<FileData[]>
+  run(files: FileData[], options: OptionValues, context: RunContext): Promise<FileData[]>
 }
 
 /** An error whose message is safe and useful to show to the user. */
