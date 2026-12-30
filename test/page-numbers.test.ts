@@ -9,6 +9,6 @@ it('numbers the chosen pages in order', async () => {
 
 it('numbers in other scripts', async () => {
   const [out] = await runTool('page-numbers', [await makePdf(2)], { format: 'પાનું {n}' })
-  expect(await textOf(out)).toEqual(['one', 'two'])
+  expect(await textOf(out)).toEqual(['one પાનું 1', 'two પાનું 2']) // still searchable
   expect(await runTool('extract-images', [out])).toHaveLength(2)
 })
