@@ -24,3 +24,14 @@ Changes to the handover rules:
 - Fully define two more tools in `TOOLS`: `video-frames` and `trim-audio`.
 - `mockEngine.run` also accepts `onProgress(fraction, jobIndex)`, from 0 to 1 within one file, because one long video can take minutes. Show it on that file's row.
 - Dropping a video should suggest Compress, Trim, Video to frames and Extract audio.
+
+Two later additions:
+
+**Save from a link** (its own page, `#/link`, and a paste target on the home page)
+- Paste a link to a file or web page. Show what was found as a grid grouped into images, video, audio and PDF, with tick boxes, Select all, Save selected, and "Open in a tool".
+- States: looking, found, nothing found, site does not allow it, link not valid.
+- This uses our server to fetch the public file, so say so. Add one calm line: "Save only what you own or have permission to use."
+- Do not show logos of YouTube, Instagram or other platforms, or suggest that they work.
+- Mock it with `mockLink.find(url)`, which resolves to `[{ url, type: 'image' | 'video' | 'audio' | 'pdf' }]`, and `mockLink.save(item)`, which resolves to a `File`.
+
+**Remove watermark or object** exists for both images and videos. Use the area picker, plus a choice between erasing everything in the area and only one colour, with an eyedropper. Add the line: "For pictures and videos you own."
