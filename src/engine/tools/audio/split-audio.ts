@@ -1,5 +1,5 @@
 import { audioExt, audioFormat, loadPcm, SOUND_INPUTS } from '../../audioTool'
-import { secondsOf, writePcm } from '../../media'
+import { cutsOption, parseCuts, secondsOf, writePcm } from '../../media'
 import { rename } from '../../names'
 import { loudParts, slice } from '../../pcm'
 import { type FileData, type Tool, UserError } from '../../types'
@@ -15,6 +15,7 @@ export default {
     { key: 'by', label: 'Split', type: 'select', default: 'length', choices: [{ value: 'length', label: 'Every few minutes' }, { value: 'silence', label: 'At pauses' }] },
     { key: 'minutes', label: 'Minutes per part', type: 'number', default: 10, min: 0.1, max: 600, step: 0.1, unit: 'min' },
     { key: 'gap', label: 'Pause length', type: 'number', default: 1.5, min: 0.3, max: 30, step: 0.1, unit: 's' },
+    cutsOption,
     audioFormat,
   ],
   async run([file], o, { progress }) {
@@ -22,7 +23,7 @@ export default {
     const pcm = await loadPcm(file)
     const total = secondsOf(pcm)
     const size = o.minutes * 60
-    const parts = o.by === 'silence' ? loudParts(pcm, -40, o.gap) : Array.from({ length: Math.ceil(total / size) }, (_, i) => [i * size, Math.min(total, (i + 1) * size)])
+    const parts = o.cuts.trim() ? parseCuts(o.cuts, total).map((p) => [p.start, p.end]) : o.by === 'silence' ? loudParts(pcm, -40, o.gap) : Array.from({ length: Math.ceil(total / size) }, (_, i) => [i * size, Math.min(total, (i + 1) * size)])
     const digits = String(parts.length).length
     const out: FileData[] = []
     for (const [a, b] of parts) {

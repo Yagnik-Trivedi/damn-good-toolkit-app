@@ -13,4 +13,6 @@ const seconds = async (o: object) => {
 it('splits by length and at pauses', async () => {
   expect(await seconds({ minutes: 0.1 })).toEqual([6, 6, 3])
   expect(await seconds({ by: 'silence' })).toEqual([5, 7])
+  expect(await seconds({ cuts: '0:12, 2' })).toEqual([2, 10, 3])
+  await expect(seconds({ cuts: '20' })).rejects.toThrow('not inside')
 })

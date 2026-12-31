@@ -1,7 +1,24 @@
 <!doctype html>
 <html lang="en">
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width" />
-  <title>Damn Good Toolkit</title>
-  <p>The interface is on its way. This page is replaced when docs/design.html is connected.</p>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Damn Good Toolkit</title>
+    <meta name="description" content="Free image, SVG, PDF, video and audio tools. Your files stay on your device." />
+    <meta name="theme-color" content="#f5f1e6" />
+    <link rel="icon" href="/icon.svg" />
+    <script src="/theme.js"></script>
+    <link rel="stylesheet" href="/src/ui/style.css" />
+    <script type="module" src="/src/ui/app.js"></script>
+  </head>
+  <body>
+    <a class="skip btn" href="#main">Skip to content</a>
+    <svg id="sprite" width="0" height="0" style="position: absolute" aria-hidden="true"></svg>
+    <div id="bars"></div>
+    <header class="top"></header>
+    <div class="scrim" aria-hidden="true"><span class="heldn">Let go</span></div>
+    <main id="main"><p class="wrap" role="status">Opening the toolbox.</p></main>
+    <footer class="foot"></footer>
+    <div id="live" class="sr" role="status" aria-live="polite"></div>
+  </body>
 </html>

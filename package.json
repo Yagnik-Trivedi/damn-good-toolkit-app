@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:browser": "node scripts/browser-check.mjs",
+    "test:ui": "node scripts/ui-check.mjs",
     "server": "node server/index.ts",
     "models": "node scripts/get-models.mjs"
   },

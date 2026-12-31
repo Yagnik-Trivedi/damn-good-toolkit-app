@@ -4,13 +4,9 @@ Everything here is meant for version 1. Tool code lives in `src/engine/tools`.
 
 ## Still to build
 
-**Image:** remove background (AI), upscale (AI)
+**PDF:** form answers in Hindi and Gujarati, copyable text in those scripts
 
-**PDF:** freehand drawing, form answers in Hindi and Gujarati, copyable text in those scripts
-
-**Needs a server:** Word/Excel/PowerPoint to PDF, PDF to Word, web page to PDF
-
-**App:** interface from `docs/design.html`, workflows, offline use and install, hosting
+**App:** chat helper, HTML code to image/PDF/GIF/video, offline use and install, hosting
 
 ## Decided against
 

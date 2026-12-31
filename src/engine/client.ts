@@ -1,3 +1,4 @@
+import type { PreviewReply } from './preview'
 import type { FileData, OptionValues, ToolInfo } from './types'
 import type { Progress, Reply } from './worker'
 
@@ -84,5 +85,41 @@ function send(worker: Worker, job: object, signal: AbortSignal | undefined, prog
     worker.onmessage = (e: MessageEvent<Reply | Progress>) => ('progress' in e.data ? progress(e.data.progress) : finish(e.data))
     worker.onerror = () => finish({ ok: false, error: 'This file needs more memory than the browser allows.', crashed: true })
     worker.postMessage(job)
+  })
+}
+
+export interface PdfPreview {
+  count: number
+  /** Draws a page (from 0) this many pixels wide. width and height are the size of the page in points. */
+  page(index: number, pixels: number): Promise<{ bitmap: ImageBitmap; width: number; height: number }>
+  close(): void
+}
+
+/** Opens a PDF to show its pages on screen. */
+export function openPdf(file: File): Promise<PdfPreview> {
+  const worker = new Worker(new URL('./preview.ts', import.meta.url), { type: 'module' })
+  const waiting = new Map<number, { resolve: (page: any) => void; reject: (e: Error) => void }>()
+  let last = 0
+  return new Promise((resolve, reject) => {
+    const fail = (message: string) => {
+      worker.terminate()
+      reject(new Error(message))
+      for (const w of waiting.values()) w.reject(new Error(message))
+    }
+    worker.onerror = () => fail(`${file.name} could not be opened.`)
+    worker.onmessage = ({ data }: MessageEvent<PreviewReply>) => {
+      if ('count' in data) {
+        const page = (index: number, pixels: number) => new Promise<any>((resolve, reject) => {
+          waiting.set(++last, { resolve, reject })
+          worker.postMessage({ id: last, index, width: pixels })
+        })
+        return resolve({ count: data.count, page, close: () => worker.terminate() })
+      }
+      if (!('id' in data)) return fail(data.error)
+      const job = waiting.get(data.id)!
+      waiting.delete(data.id)
+      'error' in data ? job.reject(new Error(data.error)) : job.resolve(data)
+    }
+    worker.postMessage(file)
   })
 }

@@ -189,6 +189,16 @@ export function parseSpan(o: { start: string; end: string }, duration = Infinity
   return { start, end }
 }
 
+/** "0:30, 1:15" -> the parts between those times. */
+export function parseCuts(text: string, duration: number): { start: number; end: number }[] {
+  const times = text.split(',').filter((t) => t.trim()).map((t) => parseTime(t, 0)).sort((a, b) => a - b)
+  for (const t of times) if (t <= 0 || t >= duration) throw new UserError(`${t} seconds is not inside this file, which is ${duration.toFixed(1)} seconds long.`)
+  const edges = [0, ...new Set(times), duration]
+  return edges.slice(1).map((end, i) => ({ start: edges[i], end }))
+}
+
+export const cutsOption = { key: 'cuts', label: 'Or cut at these times', type: 'text' as const, default: '', placeholder: '0:30, 1:15' }
+
 export const timeOptions = [
   { key: 'start', label: 'Start', type: 'text' as const, default: '', placeholder: '0:00' },
   { key: 'end', label: 'End', type: 'text' as const, default: '', placeholder: 'End of file' },
