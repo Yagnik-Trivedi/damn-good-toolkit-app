@@ -6,7 +6,7 @@ Everything here is meant for version 1. Tool code lives in `src/engine/tools`.
 
 **PDF:** form answers in Hindi and Gujarati, copyable text in those scripts
 
-**App:** chat helper, HTML code to image/PDF/GIF/video, offline use and install, hosting
+**App:** HTML code to image/PDF/GIF/video, offline use and install, hosting
 
 ## Decided against
 

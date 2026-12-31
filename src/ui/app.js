@@ -2,6 +2,7 @@
 import { getTools, openPdf, run } from '../engine/client';
 import { findMedia, saveMedia, webPageToPdf } from '../engine/link';
 import { catalog, META, shownOptions, WHEN } from './catalog';
+import { find } from './find';
 import { plan } from './plan';
 
 const TOOLS = catalog(await getTools().catch((e) => { document.querySelector('#main').textContent = 'The tools could not be loaded. Check your connection and reload the page.'; throw e; }));
@@ -430,35 +431,6 @@ function openTool(id, values, mark) {
 }
 const toolLink = (tool, cls, values, ...kids) => { const a = h('a', { href: `#/tool/${tool.id}`, class: cls, 'data-family': tool.category }, kids); a.addEventListener('click', (e) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); if ($('dialog.finder')) $('dialog.finder').close(); openTool(tool.id, values, a.querySelector('.mk')); }); return a; };
 
-const PATHS = { 'jpg>pdf': 'images-to-pdf', 'png>pdf': 'images-to-pdf', 'image>pdf': 'images-to-pdf', 'photo>pdf': 'images-to-pdf', 'heic>pdf': 'images-to-pdf', 'pdf>jpg': 'pdf-to-images', 'pdf>png': 'pdf-to-images', 'pdf>image': 'pdf-to-images', 'svg>png': 'svg-to-image', 'svg>jpg': 'svg-to-image', 'png>svg': 'image-to-svg', 'jpg>svg': 'image-to-svg', 'mp4>mp3': 'extract-audio', 'video>mp3': 'extract-audio', 'video>audio': 'extract-audio', 'mp4>gif': 'video-to-gif', 'video>gif': 'video-to-gif', 'gif>mp4': 'gif-to-video', 'gif>video': 'gif-to-video', 'word>pdf': 'office-to-pdf', 'docx>pdf': 'office-to-pdf', 'excel>pdf': 'office-to-pdf', 'pdf>word': 'pdf-to-word', 'pdf>docx': 'pdf-to-word', 'video>jpg': 'video-frames', 'video>image': 'video-frames', 'video>photo': 'video-frames', 'video>frames': 'video-frames', 'image>gif': 'gif-maker', 'website>pdf': 'web-to-pdf', 'web>pdf': 'web-to-pdf', 'link>pdf': 'web-to-pdf', 'page>pdf': 'web-to-pdf' };
-const STOP = new Set(['a', 'an', 'the', 'my', 'to', 'of', 'in', 'from', 'for', 'and', 'it', 'file', 'files', 'how', 'do', 'i', 'make', 'into', 'under', 'below', 'than', 'less']);
-function find(q) {
-  q = q.toLowerCase().trim(); const out = [], add = (id, label, values) => { const tool = toolById(id); if (tool && !out.some((o) => o.tool.id === id)) out.push({ tool, label: label ?? tool.name, values }); };
-  if (!q) { recents().concat(TOOLS.filter((x) => meta(x).top === 1).map((x) => x.id)).slice(0, 8).forEach((id) => add(id)); return out; }
-  const lim = q.match(/(\d+(?:\.\d+)?)\s*(kb|mb)/);
-  if (lim) {
-    const kb = +lim[1] * (lim[2] === 'mb' ? 1000 : 1), shown = `${lim[1]} ${lim[2].toUpperCase()}`, list = [['compress', 'Get images', { target: kb }], ['compress-video', 'Get videos', { target: Math.max(1, Math.round(kb / 1000)) }]];
-    if (/pdf/.test(q)) add('compress-pdf'); if (/video|mp4/.test(q)) list.reverse();
-    list.forEach(([id, l, v]) => add(id, `${l} under ${shown}`, v));
-  }
-  const way = q.match(/(\w+)\s*(?:to|2|into|>)\s*(\w+)/);
-  if (way) {
-    const fix = (w) => ({ jpeg: 'jpg', jpegs: 'jpg', images: 'image', photos: 'photo', videos: 'video', pictures: 'image', picture: 'image', doc: 'word' }[w] ?? w), a = fix(way[1]), b = fix(way[2]);
-    const id = PATHS[`${a}>${b}`] ?? (IMG.includes(b) && (IMG.includes(a) || ['image', 'photo'].includes(a)) ? 'convert' : VID.includes(b) && VID.includes(a) ? 'convert-video' : AUD.includes(b) && AUD.includes(a) ? 'convert-audio' : null);
-    if (id) add(id, null, toolById(id).options.find((o) => o.key === 'format')?.choices.some((c) => c.value === b) ? { format: b } : null);
-  }
-  const words = q.replace(/\d+\s*(kb|mb)/, '').split(/[^\p{L}\p{N}]+/u).filter((w) => w && !STOP.has(w));
-  const have = new Set(held.map((x) => x.kind));
-  TOOLS.map((tool) => {
-    const name = tool.name.toLowerCase().split(/\W+/), extra = (meta(tool).find ?? '').toLowerCase().split(/\s+/), rest = `${tool.description} ${tool.category} ${meta(tool).group ?? ''}`.toLowerCase().split(/\W+/);
-    let score = 0, hits = 0;
-    for (const w of words) { const p = (l, full, part) => l.includes(w) ? full : w.length > 1 && l.some((x) => x.startsWith(w)) ? part : 0; const got = Math.max(p(name, 6, 5), p(extra, 4, 3), p(rest, 2, 1)); if (got) hits++; score += got; }
-    if (hits < words.length) score = hits > 1 ? score / 3 : 0;
-    if (score) score += (meta(tool).top ? 0.6 : 0) + (have.has(tool.category) ? 1.5 : 0) + (tool.category === 'image' ? 0.2 : 0);
-    return { tool, score };
-  }).filter((x) => x.score > 0.9).sort((a, b) => b.score - a.score).slice(0, 10).forEach((x) => add(x.tool.id));
-  return out.slice(0, 10);
-}
 const recents = () => store.get('recent', []).filter(toolById);
 const favs = () => store.get('favs', []).filter(toolById);
 
@@ -466,13 +438,15 @@ function openFinder() {
   if ($('dialog.finder')) return;
   let at = 0, hits = [];
   const list = h('div', { role: 'listbox', id: 'hits', 'aria-label': 'Tools' });
-  const input = h('input', { type: 'search', role: 'combobox', 'aria-expanded': 'true', 'aria-controls': 'hits', 'aria-label': t('search'), placeholder: 'Try "make smaller" or "jpg to pdf"', autocomplete: 'off', spellcheck: 'false', autofocus: true });
+  const input = h('input', { type: 'search', role: 'combobox', 'aria-expanded': 'true', 'aria-controls': 'hits', 'aria-label': t('search'), placeholder: 'Describe what you need', autocomplete: 'off', spellcheck: 'false', autofocus: true });
   const go = (x) => { d.close(); openTool(x.tool.id, x.values); };
   const mark = () => { [...list.children].forEach((o, i) => { o.setAttribute('aria-selected', String(i === at)); if (i === at) { input.setAttribute('aria-activedescendant', o.id); o.scrollIntoView({ block: 'nearest' }); } }); };
   const draw = () => {
-    hits = find(input.value); at = 0;
-    list.replaceChildren(...(hits.length ? hits.map((x, i) => h('div', { class: 'tool', role: 'option', id: `hit${i}`, 'data-family': x.tool.category, onclick: () => go(x), onpointermove: () => { if (at !== i) { at = i; mark(); } } }, toolMark(x.tool), h('span', {}, x.label, h('small', {}, x.label === x.tool.name ? x.tool.description : x.tool.name))))
-      : [h('p', { style: 'padding:22px 14px' }, `Nothing called "${input.value}". Try what you want to do, like "smaller", "sign" or "mp3".`)]));
+    hits = input.value.trim() ? find(input.value, TOOLS, [...new Set(held.map((x) => x.kind))])
+      : [...new Set([...recents(), ...TOOLS.filter((x) => meta(x).top === 1).map((x) => x.id)])].slice(0, 8).map((id) => ({ tool: toolById(id), label: toolById(id).name }));
+    at = 0;
+    list.replaceChildren(...(hits.length ? hits.map((x, i) => h('div', { class: 'tool', role: 'option', id: `hit${i}`, 'data-family': x.tool.category, onclick: () => go(x), onpointermove: () => { if (at !== i) { at = i; mark(); } } }, toolMark(x.tool), h('span', {}, x.label, h('small', {}, x.tool.description))))
+      : [h('p', { style: 'padding:22px 14px' }, `Nothing fits "${input.value}". Say what you want to do, like "my photo is too big" or "sign a PDF".`)]));
     mark();
   };
   input.addEventListener('input', draw);

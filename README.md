@@ -24,6 +24,7 @@ npm run server         # links, web pages and Office files
 - `src/engine/run.ts`: checks the files and options, then runs a tool.
 - `src/engine/client.ts`: what the interface calls. Runs jobs in background workers.
 - `src/ui/catalog.ts`: order, icons and search words of the tools. A new tool needs a line here.
+- `src/ui/find.ts`: finds tools from a description. Add missed sentences to `test/find.test.ts`.
 - `src/ui/plan.ts`: turns what was marked on screen into engine options.
 - `src/ui/app.js`, `style.css`: the interface.
 - `test/<id>.test.ts`: one test file per tool.
