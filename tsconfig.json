@@ -11,5 +11,5 @@
     "allowImportingTsExtensions": true,
     "types": ["vite/client", "node"]
   },
-  "include": ["src", "server", "test", "vite.config.ts"]
+  "include": ["src", "server", "desktop", "test", "vite.config.ts"]
 }

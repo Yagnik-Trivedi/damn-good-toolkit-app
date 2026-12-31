@@ -5,3 +5,6 @@ public/models
 .git
 .env*
 *.log
+release
+build
+android

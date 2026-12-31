@@ -9,6 +9,7 @@ Everything planned for version 1 is built.
 This is an open source app that people run on their own computer. There is no hosted version.
 
 - Test the two Docker tools: Office to PDF and web page to PDF.
+- Run the "Apps" workflow, and try the Mac and Linux apps on real computers.
 
 `npm run build` lists third-party licences in `dist/licences.txt`, linked from About.
 

@@ -5,3 +5,7 @@ dist/
 public/models/
 /docs/Damn Good Toolkit.html
 /docs/damn-good-toolkit.html
+release/
+build/
+android/
+*.jks

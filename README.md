@@ -4,7 +4,22 @@ More than 120 image, SVG, PDF, video and audio tools that run on your own comput
 
 Describe what you need, such as "my photo must be under 200 kb", and it opens the right tool. Your files are not sent to anyone.
 
-## Use it
+## Get the app
+
+Download it from [Releases](https://github.com/Yagnik-Trivedi/damn-good-toolkit/releases):
+
+| Device | File |
+|---|---|
+| Windows | `windows-setup.exe` |
+| Mac | `mac-arm64.dmg` (Apple chips) or `mac-x64.dmg` (Intel) |
+| Linux | `.AppImage` or `.deb` |
+| Android 8 or newer | `.apk` |
+
+These files are not signed by a paid certificate, so your system warns you the first time. `SHA256SUMS.txt` lets you check that a download is the file we published.
+
+The Android app leaves out the three tools that need a server: Office to PDF, web page to PDF and saving from a link.
+
+## Run it from the code
 
 Install [Node](https://nodejs.org) 22.18 or newer, then run this in the project folder:
 
@@ -13,9 +28,9 @@ npm install
 npm start
 ```
 
-Open http://localhost:8787. The first start downloads about 50 MB of AI helpers. In Settings you can install it as an app.
+Open http://localhost:8787. The first start downloads about 50 MB of AI helpers.
 
-Two tools, Office to PDF and web page to PDF, need a converter that runs in [Docker](https://www.docker.com). To have those too, use this instead:
+Office to PDF and web page to PDF need a converter that runs in [Docker](https://www.docker.com). To have those too, use this instead:
 
 ```
 docker compose up --build
@@ -34,6 +49,8 @@ npm run typecheck
 npm run test:browser   # checks in real Chrome
 npm run build && npm run test:ui   # uses the finished interface in real Chrome
 npm run server         # links, web pages and Office files
+npm run desktop        # the app for the system you are on, in release/
+npm run android        # the Android app; needs ANDROID_HOME and Java 21
 ```
 
 ## How it fits together
@@ -45,6 +62,7 @@ npm run server         # links, web pages and Office files
 - `src/ui/find.ts`: finds tools from a description. Add missed sentences to `test/find.test.ts`.
 - `src/ui/html.ts` and `public/sandbox.html`: turn pasted HTML code into pictures, in a frame that cannot reach the app or the internet.
 - `src/ui/offline.ts` and `public/sw.js`: open the app without internet.
+- `desktop/main.ts` and `scripts/android.mjs`: the installable apps. `.github/workflows/release.yml` builds all of them.
 - `src/ui/plan.ts`: turns what was marked on screen into engine options.
 - `src/ui/app.js`, `style.css`: the interface.
 - `test/<id>.test.ts`: one test file per tool.

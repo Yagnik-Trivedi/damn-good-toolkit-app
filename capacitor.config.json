@@ -1,0 +1,6 @@
+{
+  "appId": "io.github.yagniktrivedi.damngoodtoolkit",
+  "appName": "Damn Good Toolkit",
+  "webDir": "dist",
+  "loggingBehavior": "none"
+}

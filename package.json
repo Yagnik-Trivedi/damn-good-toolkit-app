@@ -1,10 +1,12 @@
 {
   "name": "damn-good-toolkit",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "license": "MIT",
   "type": "module",
-  "engines": { "node": ">=22.18" },
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
     "start": "npm run models && npm run build && npm run server",
     "dev": "vite",
@@ -14,9 +16,14 @@
     "test:browser": "node scripts/browser-check.mjs",
     "test:ui": "node scripts/ui-check.mjs",
     "server": "node server/index.ts",
-    "models": "node scripts/get-models.mjs"
+    "models": "node scripts/get-models.mjs",
+    "desktop": "npm run build && rolldown desktop/main.ts --platform node --format esm --external electron --file build/main.mjs && electron-builder --publish never",
+    "android": "npm run build && node scripts/android.mjs"
   },
   "dependencies": {
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/share": "^9.0.3",
     "@jsquash/avif": "^2.1.1",
     "@jsquash/jpeg": "^1.6.0",
     "@jsquash/oxipng": "^2.3.0",
@@ -42,10 +49,71 @@
     "utif2": "^4.1.0"
   },
   "devDependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/cli": "^9.2.1",
     "@napi-rs/canvas": "^1.2.1",
     "@types/node": "^26.6.12",
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
+  },
+  "description": "Image, SVG, PDF, video and audio tools that run on your own device.",
+  "author": "Yagnik Trivedi",
+  "homepage": "https://github.com/Yagnik-Trivedi/damn-good-toolkit",
+  "main": "build/main.mjs",
+  "build": {
+    "appId": "io.github.yagniktrivedi.damngoodtoolkit",
+    "productName": "Damn Good Toolkit",
+    "directories": {
+      "output": "release",
+      "buildResources": "public"
+    },
+    "files": [
+      "dist",
+      "build/main.mjs",
+      "package.json",
+      "!node_modules"
+    ],
+    "icon": "public/icon-512.png",
+    "artifactName": "damn-good-toolkit-${version}-${os}-${arch}.${ext}",
+    "electronLanguages": [
+      "en-US",
+      "hi",
+      "gu"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "artifactName": "damn-good-toolkit-${version}-windows-setup.${ext}"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "identity": "-",
+      "category": "public.app-category.utilities",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "To record your voice when you ask for it."
+      }
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Utility",
+      "maintainer": "Yagnik Trivedi <178906363+Yagnik-Trivedi@users.noreply.github.com>"
+    }
   }
 }
