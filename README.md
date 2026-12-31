@@ -4,6 +4,8 @@ More than 120 image, SVG, PDF, video and audio tools that run on your own comput
 
 Describe what you need, such as "my photo must be under 200 kb", and it opens the right tool. Your files are not sent to anyone.
 
+![The app on a computer](https://yagnik-trivedi.github.io/damn-good-toolkit-download/desktop.webp)
+
 ## Get the app
 
 Download it from the [download page](https://yagnik-trivedi.github.io/damn-good-toolkit-download/):
@@ -17,7 +19,9 @@ Download it from the [download page](https://yagnik-trivedi.github.io/damn-good-
 
 These files are not signed by a paid certificate, so your system warns you the first time. `SHA256SUMS.txt` lets you check that a download is the file we published.
 
-The Android app leaves out the three tools that need a server: Office to PDF, web page to PDF and saving from a link.
+The Mac and Linux versions have not been tested on a real computer yet.
+
+Office to PDF and web page to PDF do not work in these downloads, because they need the converter described below. The Android app also leaves out saving from a link.
 
 ## Run it from the code
 
