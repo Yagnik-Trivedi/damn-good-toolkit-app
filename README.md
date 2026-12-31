@@ -1,16 +1,34 @@
 # Damn Good Toolkit
 
-Image, SVG, PDF, video and audio tools that run on your own device. No file-count limits, no account, no watermarks.
+More than 120 image, SVG, PDF, video and audio tools that run on your own computer. No account, no watermarks, no limit on the number of files.
 
-> In development. Version 1 is built but not launched. See `docs/NEXT.md` for what is left.
+Describe what you need, such as "my photo must be under 200 kb", and it opens the right tool. Your files are not sent to anyone.
 
-## Develop
+## Use it
 
-Needs Node 22 or newer.
+Install [Node](https://nodejs.org) 22.18 or newer, then run this in the project folder:
 
 ```
 npm install
-npm run dev            # the app
+npm start
+```
+
+Open http://localhost:8787. The first start downloads about 50 MB of AI helpers. In Settings you can install it as an app.
+
+Two tools, Office to PDF and web page to PDF, need a converter that runs in [Docker](https://www.docker.com). To have those too, use this instead:
+
+```
+docker compose up --build
+```
+
+Only your own computer can connect to it. If you want to put it on the internet, read `server/index.ts` first.
+
+## Develop
+
+```
+npm install
+npm run models         # AI helpers, once
+npm run dev            # the app, updating as you edit
 npm test
 npm run typecheck
 npm run test:browser   # checks in real Chrome
@@ -30,3 +48,7 @@ npm run server         # links, web pages and Office files
 - `src/ui/plan.ts`: turns what was marked on screen into engine options.
 - `src/ui/app.js`, `style.css`: the interface.
 - `test/<id>.test.ts`: one test file per tool.
+
+## Licence
+
+[MIT](LICENSE). The libraries, fonts and AI models inside keep their own licences, listed in `dist/licences.txt` after a build.

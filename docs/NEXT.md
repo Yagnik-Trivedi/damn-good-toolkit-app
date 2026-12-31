@@ -4,13 +4,11 @@ The engine, the server and the interface work together. `npm run test:ui` uses t
 
 Everything planned for version 1 is built.
 
-## Before launch
+## Before making the repository public
 
-Only the owner can decide these:
+This is an open source app that people run on their own computer. There is no hosted version.
 
-- A licence for this project, and a host. `compose.yaml` runs everything.
-- Terms of use, and an address for copyright complaints.
-- Whether the email in the commit history may be public.
+- Test the two Docker tools: Office to PDF and web page to PDF.
 
 `npm run build` lists third-party licences in `dist/licences.txt`, linked from About.
 

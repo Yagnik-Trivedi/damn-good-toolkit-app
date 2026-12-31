@@ -2,8 +2,11 @@
   "name": "damn-good-toolkit",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
+  "engines": { "node": ">=22.18" },
   "scripts": {
+    "start": "npm run models && npm run build && npm run server",
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node scripts/licences.mjs",
     "typecheck": "tsc --noEmit",

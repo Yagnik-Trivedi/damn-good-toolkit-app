@@ -95,8 +95,9 @@ export function createApp(options: AppOptions = {}): Server {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const port = Number(process.env.PORT ?? 8787)
-  const { CONVERTER_URL: converter, PROXY_PORT, TRUST_PROXY } = process.env
-  createApp({ converter, root: 'dist', trustProxy: TRUST_PROXY === '1' }).listen(port, () => console.log(`Listening on http://localhost:${port}`))
+  // Only this computer can connect, unless HOST says otherwise.
+  const { CONVERTER_URL: converter, PROXY_PORT, TRUST_PROXY, HOST = '127.0.0.1' } = process.env
+  createApp({ converter, root: 'dist', trustProxy: TRUST_PROXY === '1' }).listen(port, HOST, () => console.log(`Listening on http://localhost:${port}`))
   if (PROXY_PORT) createProxy().listen(Number(PROXY_PORT))
   // Containers stop with this signal, and Node ignores it when it is process 1.
   process.on('SIGTERM', () => process.exit())

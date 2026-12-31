@@ -2,7 +2,7 @@
 services:
   app:
     build: .
-    ports: ['8787:8787']
+    ports: ['127.0.0.1:8787:8787'] # only this computer
     environment:
       CONVERTER_URL: http://converter:3000
       PROXY_PORT: 8788 # only the converter can reach this
