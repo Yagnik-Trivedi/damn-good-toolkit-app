@@ -3,3 +3,5 @@ dist/
 *.log
 .env*
 public/models/
+/docs/Damn Good Toolkit.html
+/docs/damn-good-toolkit.html
