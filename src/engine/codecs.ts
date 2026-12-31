@@ -1,7 +1,7 @@
 import { extOf } from './names'
 import { encodeBmp, encodeIco } from './containers'
 import { detect } from './detect'
-import { decodeGif, encodeGif } from './gif'
+import { decodeGif, encodeGif, type GifFrame } from './gif'
 import { blank, flatten, paste, plain } from './raster'
 import { type Bytes, type FileData, type Raster, UserError } from './types'
 
@@ -23,7 +23,8 @@ async function decodeAny({ name, bytes }: FileData): Promise<Raster> {
   try {
     switch (format) {
       case 'jpg':
-        return (await (await import('@jsquash/jpeg/decode.js')).default(buffer, { preserveOrientation: true })) as Raster
+        // The browser is faster, and knows CMYK and wide colour. Pictures it refuses get a second chance.
+        return (await native(bytes)) ?? ((await (await import('@jsquash/jpeg/decode.js')).default(buffer, { preserveOrientation: true })) as Raster)
       case 'png':
         return (await (await import('@jsquash/png/decode.js')).default(buffer)) as Raster
       case 'webp':
@@ -58,18 +59,40 @@ async function decodeAny({ name, bytes }: FileData): Promise<Raster> {
   throw new UserError(`${name} is not a supported image${extOf(name) ? ` (.${extOf(name)})` : ''}.`)
 }
 
+const native = async (bytes: Bytes) =>
+  typeof createImageBitmap === 'function' ? createImageBitmap(new Blob([bytes])).then(fromBitmap).catch(() => null) : null
+
 function fromBitmap(bitmap: ImageBitmap): Raster {
-  const ctx = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!
+  const ctx = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d', { willReadFrequently: true })!
   ctx.drawImage(bitmap, 0, 0)
   bitmap.close()
   return ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height) as Raster
 }
 
+const BIG = 12_000_000
+
+/** Saves with the browser itself: a little larger, but many times faster on big photos. */
+export async function encodeCanvas(canvas: OffscreenCanvas, format: string, quality: number): Promise<Bytes> {
+  const type = `image/${format === 'jpg' ? 'jpeg' : format}`
+  const blob = await canvas.convertToBlob({ type, quality: quality / 100 })
+  if (blob.type !== type) throw new Error(`The browser cannot write ${format}`)
+  return new Uint8Array(await blob.arrayBuffer())
+}
+
 export async function encode(image: Raster, format: string, quality = 80): Promise<Bytes> {
+  if (format === 'jpg') image = flatten(image)
   const data = image as ImageData
+  if (image.width * image.height > BIG && globalThis.OffscreenCanvas && ['jpg', 'webp'].includes(format)) {
+    const fast = await (async () => {
+      const canvas = new OffscreenCanvas(image.width, image.height)
+      canvas.getContext('2d', { willReadFrequently: true })!.putImageData(new ImageData(image.data, image.width, image.height), 0, 0)
+      return encodeCanvas(canvas, format, quality)
+    })().catch(() => null)
+    if (fast) return fast
+  }
   switch (format) {
     case 'jpg':
-      return new Uint8Array(await (await import('@jsquash/jpeg/encode.js')).default(flatten(image) as ImageData, { quality }))
+      return new Uint8Array(await (await import('@jsquash/jpeg/encode.js')).default(data, { quality }))
     case 'png':
       return new Uint8Array(await (await import('@jsquash/png/encode.js')).default(data))
     case 'webp':
@@ -96,6 +119,17 @@ export async function resize(image: Raster, width: number, height: number): Prom
   if (width === image.width && height === image.height) return image
   blank(width, height) // enforces the size limit
   return plain(await (await import('@jsquash/resize')).default(image as ImageData, { width, height }))
+}
+
+/** Every frame of a moving GIF, or null for a still picture. */
+export function movie(bytes: Bytes): GifFrame[] | null {
+  if (detect(bytes) !== 'gif') return null
+  try {
+    const frames = [...decodeGif(bytes)]
+    return frames.length > 1 ? frames : null
+  } catch {
+    return null // decode() explains what is wrong
+  }
 }
 
 /** Scales to fit inside a square and centres it on transparency. */

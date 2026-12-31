@@ -1,4 +1,7 @@
-import { PDFArray, type PDFDocument, PDFName, PDFNumber, PDFRawStream, PDFRef } from 'pdf-lib'
+import { decodePDFRawStream, PDFArray, type PDFDocument, PDFName, PDFNumber, PDFRawStream, PDFRef } from 'pdf-lib'
+
+import { blank } from './raster'
+import type { Raster } from './types'
 
 export interface PdfImage {
   ref: PDFRef
@@ -8,6 +11,17 @@ export interface PdfImage {
   filter: string
   /** 1 = grey, 3 = colour. 0 = a colour type we do not handle, such as CMYK. */
   channels: number
+}
+
+/** The pixels of a picture that is stored without photo compression. */
+export function plainPixels({ stream, width, height, filter, channels }: PdfImage): Raster | null {
+  if (filter !== '/FlateDecode' || !channels || stream.dict.has(PDFName.of('DecodeParms'))) return null
+  const raw = decodePDFRawStream(stream).decode()
+  // ponytail: plain 8-bit pictures only; palettes, masks and fax scans are left alone
+  if (raw.length !== width * height * channels || !raw.length) return null
+  const image = blank(width, height, [0, 0, 0, 255])
+  for (let i = 0; i < width * height; i++) for (let c = 0; c < 3; c++) image.data[i * 4 + c] = raw[i * channels + (channels === 3 ? c : 0)]
+  return image
 }
 
 export function* findImages(doc: PDFDocument): Generator<PdfImage> {

@@ -42,8 +42,13 @@ export function crop(src: Raster, x: number, y: number, width: number, height: n
   return out
 }
 
+export function solid({ data }: Raster): boolean {
+  for (let i = 3; i < data.length; i += 4) if (data[i] < 255) return false
+  return true
+}
+
 /** Puts transparent areas on a solid colour, for formats without transparency. */
-export const flatten = (src: Raster, rgb = [255, 255, 255]) => paste(blank(src.width, src.height, [...rgb, 255]), src, 0, 0)
+export const flatten = (src: Raster, rgb = [255, 255, 255]) => solid(src) ? src : paste(blank(src.width, src.height, [...rgb, 255]), src, 0, 0)
 
 /** Runs fn on every pixel's colour. Transparency is kept. */
 export function mapColors(src: Raster, fn: (r: number, g: number, b: number) => [number, number, number]): Raster {

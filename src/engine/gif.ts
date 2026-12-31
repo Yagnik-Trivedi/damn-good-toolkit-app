@@ -24,15 +24,38 @@ export function* decodeGif(bytes: Bytes): Generator<GifFrame> {
   }
 }
 
-export function encodeGif(frames: GifFrame[], loop = true): Bytes {
+/** Up to every 7th pixel. Enough to pick good colours from, and several times faster on photos. */
+function sample(data: Raster['data'], width: number): Raster['data'] {
+  let step = Math.min(7, Math.floor(data.length / 4 / 15000))
+  if (step < 2) return data
+  if (width % step === 0) step++ // or it would only see some of the columns
+  if (width % step === 0) step++
+  const all = new Uint32Array(data.buffer)
+  return new Uint8ClampedArray(Uint32Array.from({ length: Math.floor(all.length / step) }, (_, i) => all[i * step]).buffer)
+}
+
+export function encodeGif(frames: GifFrame[], loop = true, colours = 256): Bytes {
   const gif = GIFEncoder()
   // If any frame has gaps, every frame must be cleared or the previous one shows through.
   const dispose = frames.some(({ image }) => image.data.some((v, i) => i % 4 === 3 && v < 128)) ? 2 : 0
+  // Without gaps there is room for finer colours, so skies and skin do not turn blotchy.
+  const format = dispose ? 'rgba4444' : 'rgb565'
+  let before: Uint32Array | undefined
   for (const { image, delay } of frames) {
     const { width, height, data } = crop(image, 0, 0, image.width, image.height)
-    const palette = quantize(data, 256, { format: 'rgba4444', oneBitAlpha: true })
-    const clear = palette.findIndex((c: number[]) => c[3] === 0)
-    gif.writeFrame(applyPalette(data, palette, 'rgba4444'), width, height, {
+    const palette = quantize(dispose ? data : sample(data, width), dispose ? colours : Math.min(colours, 255), { format, oneBitAlpha: true })
+    const pixels = applyPalette(data, palette, format)
+    let clear = palette.findIndex((c: number[]) => c[3] === 0)
+    if (!dispose) {
+      // Parts that did not move are left out, which makes most files several times smaller.
+      const now = new Uint32Array(data.buffer)
+      if (before?.length === now.length) {
+        clear = palette.push([0, 0, 0]) - 1
+        for (let i = 0; i < now.length; i++) if (now[i] === before[i]) pixels[i] = clear
+      }
+      before = now
+    }
+    gif.writeFrame(pixels, width, height, {
       palette, delay, repeat: loop ? 0 : -1, transparent: clear >= 0, transparentIndex: Math.max(clear, 0), dispose,
     })
   }

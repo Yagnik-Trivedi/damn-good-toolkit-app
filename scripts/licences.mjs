@@ -5,7 +5,10 @@ const { packages } = JSON.parse(readFileSync('package-lock.json', 'utf8'))
 const missing = [], parts = [`This app is built with the work of others. Thank you.
 
 Fonts, under the SIL Open Font License 1.1 (https://openfontlicense.org): Mona Sans, Shrikhand, Baloo, Hind, Hind Vadodara.
-AI models, under the Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0): ormbg by schirrmacher, Swin2SR by caidas.`]
+AI models, under the Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0): ormbg by schirrmacher.
+AI model realesr-general-x4v3, from Real-ESRGAN by Xintao Wang:
+
+${readFileSync('scripts/licences/real-esrgan.txt', 'utf8').trim()}`]
 for (const [path, info] of Object.entries(packages).sort(([a], [b]) => a.localeCompare(b))) {
   if (!path || info.dev || !existsSync(path)) continue
   const { name, version, license, author, repository } = JSON.parse(readFileSync(`${path}/package.json`, 'utf8'))

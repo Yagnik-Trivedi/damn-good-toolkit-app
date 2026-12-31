@@ -1,4 +1,5 @@
-import { decode, encode, IMAGE_INPUTS, resize, sameFormat } from '../../codecs'
+import { decode, encode, IMAGE_INPUTS, movie, resize, sameFormat } from '../../codecs'
+import { encodeGif } from '../../gif'
 import { rename } from '../../names'
 import type { Bytes, Tool } from '../../types'
 
@@ -17,15 +18,26 @@ export default {
       choices: [{ value: 'same', label: 'Same as original' }, { value: 'jpg', label: 'JPG' }, { value: 'webp', label: 'WebP (smaller)' }, { value: 'avif', label: 'AVIF (smallest, slow)' }],
     },
   ],
-  async run([file], o) {
+  async run([file], o, { progress }) {
     const same = sameFormat(file.bytes)
+    const limit = o.target * 1000
+    const frames = o.format === 'same' ? movie(file.bytes) : null
+    if (frames) {
+      const colours = Math.max(16, Math.round(o.quality * 2.56))
+      let bytes = encodeGif(frames, true, colours)
+      for (let round = 1; limit && bytes.length > limit && Math.max(frames[0].image.width, frames[0].image.height) > 32; round++) {
+        for (const f of frames) f.image = await resize(f.image, f.image.width * 0.8, f.image.height * 0.8)
+        bytes = encodeGif(frames, true, colours)
+        progress(1 - 0.8 ** round)
+      }
+      return bytes.length < file.bytes.length ? [{ name: rename(file.name, 'gif', '-compressed'), bytes }] : [file]
+    }
     let format = o.format === 'same' ? same : o.format
     // Formats without a quality setting barely shrink, so use WebP, which keeps transparency.
     if (!['jpg', 'webp', 'avif'].includes(format)) format = 'webp'
     let image = await decode(file)
     let best: Bytes = await encode(image, format, o.quality)
 
-    const limit = o.target * 1000
     while (limit && best.length > limit) {
       let [low, high] = [1, o.quality]
       let fits: Bytes | undefined

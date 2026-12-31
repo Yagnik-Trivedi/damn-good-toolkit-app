@@ -54,7 +54,7 @@ export async function run(toolId: string, files: File[], options: OptionValues, 
         signal?.throwIfAborted()
         const i = next++
         worker ??= startWorker()
-        const reply = await send(worker, { tool: toolId, files: jobs[i], options }, signal, (p) => onProgress?.(p, i))
+        const reply = await send(worker, { tool: toolId, files: jobs[i], options, batch: jobs.length }, signal, (p) => onProgress?.(p, i))
         if (!reply.ok && reply.crashed) {
           worker.terminate()
           worker = undefined

@@ -1,10 +1,17 @@
 import { decode, encode, IMAGE_INPUTS, resize } from '../../codecs'
 import { rename } from '../../names'
 import { blank, crop, flatten, paste } from '../../raster'
-import type { Tool } from '../../types'
+import type { Bytes, Raster, Tool } from '../../types'
 
 const DPI = 300
 const px = (mm: number) => Math.round((mm / 25.4) * DPI)
+
+/** A JPG that knows its real size, so a printer does not stretch it. */
+async function printable(image: Raster): Promise<Bytes> {
+  const bytes = await encode(image, 'jpg', 95)
+  if (bytes[6] === 0x4a && bytes[7] === 0x46) bytes.set([1, DPI >> 8, DPI & 255, DPI >> 8, DPI & 255], 13) // JFIF: dots per inch
+  return bytes
+}
 
 export default {
   id: 'passport-photo',
@@ -26,7 +33,7 @@ export default {
     const k = Math.max(w / image.width, h / image.height)
     const fit = await resize(image, Math.max(w, image.width * k), Math.max(h, image.height * k))
     const photo = crop(fit, (fit.width - w) >> 1, (fit.height - h) >> 1, w, h)
-    if (!o.sheet) return [{ name: rename(file.name, 'jpg', '-id'), bytes: await encode(photo, 'jpg', 95) }]
+    if (!o.sheet) return [{ name: rename(file.name, 'jpg', '-id'), bytes: await printable(photo) }]
 
     const sheet = blank(6 * DPI, 4 * DPI, [255, 255, 255, 255])
     const gap = 24
@@ -35,6 +42,6 @@ export default {
     const left = (sheet.width - cols * (w + gap) + gap) >> 1
     const top = (sheet.height - rows * (h + gap) + gap) >> 1
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) paste(sheet, photo, left + c * (w + gap), top + r * (h + gap))
-    return [{ name: rename(file.name, 'jpg', '-id-sheet'), bytes: await encode(sheet, 'jpg', 95) }]
+    return [{ name: rename(file.name, 'jpg', '-id-sheet'), bytes: await printable(sheet) }]
   },
 } satisfies Tool

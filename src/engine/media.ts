@@ -42,6 +42,25 @@ export async function videoTrack(input: Input, name: string): Promise<InputVideo
   return track
 }
 
+const COPY = { boundaryTolerance: 0.03 }
+
+/** Puts new sound on a video. The picture is copied as it is when the format allows. */
+export async function replaceSound(file: FileData, name: string, pcm: Pcm, { progress }: RunContext): Promise<Bytes> {
+  using input = await openMedia(file)
+  await prepareEncoder(name)
+  const format = FORMATS[name]()
+  const output = new Output({ format, target: new BufferTarget() })
+  const conversion = await Conversion.init({ input, output, composable: true, showWarnings: false, tracks: 'primary', copy: COPY, audio: { discard: true } })
+  if (conversion.discardedTracks.some((t) => t.reason !== 'discarded_by_user')) throw new UserError(`This browser cannot turn ${file.name} into ${name.toUpperCase()}. Try another format.`)
+  const audio = await audioSource(format, name, pcm, 160)
+  output.addAudioTrack(audio)
+  conversion.onProgress = progress
+  await output.start()
+  await Promise.all([conversion.execute(), addPcm(audio, pcm)])
+  await output.finalize()
+  return result(output)
+}
+
 const result = (output: Output<OutputFormat, BufferTarget>) => new Uint8Array(output.target.buffer!) as Bytes
 
 /** Streams a file through optional changes into a new format. Parts that need no change are copied without quality loss. */
@@ -53,8 +72,7 @@ export async function convertMedia(file: FileData, format: string, { progress }:
   const audioOnly = AUDIO_OUTPUTS.includes(format)
   if (audioOnly && !(await input.getPrimaryAudioTrack())) throw new UserError(`${file.name} has no sound in it.`)
   // Cuts are exact. Otherwise a cut could start seconds early and keep footage the user meant to remove.
-  const copy = { boundaryTolerance: 0.03 }
-  const conversion = await Conversion.init({ showWarnings: false, tracks: 'primary', copy, ...options, ...(audioOnly && { video: { discard: true } }), input, output })
+  const conversion = await Conversion.init({ showWarnings: false, tracks: 'primary', copy: COPY, ...options, ...(audioOnly && { video: { discard: true } }), input, output })
   const lost = conversion.discardedTracks.filter((t) => t.reason !== 'discarded_by_user')
   if (!conversion.isValid || lost.length) throw new UserError(`This browser cannot turn ${file.name} into ${format.toUpperCase()}. Try another format.`, { cause: lost.map((t) => t.reason) })
   conversion.onProgress = progress

@@ -8,9 +8,9 @@ const MODELS = [
     file: 'background-034e2d8.onnx', sha256: 'ffbcae62a7b675d616e64cb392ee028786c4cf74f83596590fba13733ef00171',
     url: `${HUB}/onnx-community/ormbg-ONNX/resolve/034e2d884afbab897e10e78fc5bb566b29533fd6/onnx/model_quantized.onnx`,
   },
-  { // Apache-2.0, caidas/swin2SR-lightweight-x2-64
-    file: 'upscale-92a21ac.onnx', sha256: 'c2abbfe0cc8e685b5e11964970f8ebe3d24072e904fd5545a30ac31ec1e110db',
-    url: `${HUB}/Xenova/swin2SR-lightweight-x2-64/resolve/92a21aca5713f20faf9a87590cdfbdce2e34112c/onnx/model.onnx`,
+  { // BSD-3-Clause, realesr-general-x4v3 by xinntao
+    file: 'upscale-c6a9717.onnx', sha256: '1940a93ee08283a0a7286183186357b1688fe9fa8ede74604b424586aaddf112',
+    url: `${HUB}/CoderViking/realesr-general-x4v3-onnx/resolve/c6a971706797c7502945a2b4c4274fce4900d4ab/realesr-general-x4v3.onnx`,
   },
 ]
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex')

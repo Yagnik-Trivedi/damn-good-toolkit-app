@@ -36,7 +36,13 @@ const helpers = `
   const PDF = ${JSON.stringify(plainPdf)}, FORM = ${JSON.stringify(formPdf)}
   await wait(() => $('.top .brand'), 'app started')
 `
+// These run in a window the size of a small phone, with a status bar.
+const phones = ['scrolling over a slider', 'phone menu', 'back asks first', 'what changed']
 const scenarios = {
+  'scrolling over a slider': `location.hash = '#/settings'; const r = await wait(() => $('input[type=range]')), was = r.value, move = (v) => { r.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); r.value = v; r.dispatchEvent(new Event('input', { bubbles: true })) }; move(1); say(/Very low/.test($('main').innerText), 'warning'); r.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true })); say(r.value === was && !/Very low/.test($('main').innerText), r.value); move(60); return r.value`,
+  'phone menu': `await click('Menu'); const links = [...document.querySelectorAll('#menu a')].filter((a) => a.checkVisibility()); say(links.length === 3, links.length + ' links'); for (const b of document.querySelectorAll('.top .btn, .brand')) if (b.checkVisibility()) { const r = b.getBoundingClientRect(); say(r.top >= 28 && r.width >= 44 && r.right <= innerWidth, b.className + ' ' + JSON.stringify(r)) } links[1].click(); await wait(() => /Settings/.test($('h1').innerText)); return 'ok'`,
+  'back asks first': `await tool('upscale', await paint()); $('.run .main').click(); await wait(() => $('.meter')); history.back(); await click('Keep working'); say($('.toolhead') && location.hash === '#/tool/upscale', 'left the page'); await wait(() => $('.stamp:not([hidden])'), 'finished', 30000); await click('Start again'); history.back(); await wait(() => $('.drop.home')); return 'ok'`,
+  'what changed': `await tool('resize', await paint()); const i = [...document.querySelectorAll('input[type=number]')].find((x) => x.closest('.field, label')); await finish(); const text = await wait(() => $('.changed .pair, .changed .cmp') && $('.changed').innerText); say(/same picture at another size/.test(text), text); await tool('merge-pdf', pdf(PDF, 'a.pdf'), pdf(PDF, 'b.pdf')); await finish(); say(/one PDF now/.test($('.changed').innerText), $('.changed').innerText); return 'ok'`,
   home: `give(await paint(), await paint('b.png')); await wait(() => $('.drawer')); say(/Compress 2 images/.test($('.drawers').innerText), $('.drawers').innerText); return document.querySelectorAll('.family a').length + ' tools'`,
   'every tool page opens': `const ids = [...new Set([...document.querySelectorAll('.family a')].map((a) => a.hash))]; for (const id of ids) { location.hash = id; await wait(() => location.hash === id && $('.toolhead h1') && document.title.startsWith($('h1').textContent), id, 5000) } return ids.length`,
   compress: `await tool('compress', await paint()); await wait(() => /After: \\d/.test($('.tag2.r').textContent), 'preview'); return (await finish()).name`,
@@ -86,6 +92,7 @@ async function scenario(port, name, code) {
   }
   const send = (method, params = {}) => new Promise((resolve) => (waiting.set(++id, resolve), socket.send(JSON.stringify({ id, method, params }))))
   await Promise.all([send('Runtime.enable'), send('Log.enable'), send('Page.enable')])
+  if (phones.includes(name)) { await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 760, deviceScaleFactor: 1, mobile: true }); await send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 28, topMax: 28, bottom: 48, bottomMax: 48 } }) }
   const started = Date.now()
   // A new tab starts on an empty page, and code sent before ours has loaded is lost.
   while (!(await send('Runtime.evaluate', { expression: `location.href.startsWith('${home}') && document.readyState === 'complete'` }))?.result?.value) await sleep(50)

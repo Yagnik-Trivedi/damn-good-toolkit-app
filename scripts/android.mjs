@@ -14,7 +14,15 @@ const edit = (path, change) => { const old = readFileSync(path, 'utf8'), text = 
 
 rmSync('android', { recursive: true, force: true })
 cap('add', 'android')
+const java = 'android/app/src/main/java/io/github/yagniktrivedi/damngoodtoolkit'
+copyFileSync('scripts/WorkPlugin.java', `${java}/WorkPlugin.java`)
+edit(`${java}/MainActivity.java`, (s) => s.replace('super.onCreate(', 'registerPlugin(WorkPlugin.class);\n        super.onCreate('))
+edit('android/app/src/main/AndroidManifest.xml', (s) => s.replace('</application>', '    <service android:name=".WorkPlugin$WorkService" android:exported="false" android:foregroundServiceType="dataSync" />\n    </application>'))
 edit('android/app/src/main/AndroidManifest.xml', (s) => s.replace('</manifest>', `    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />

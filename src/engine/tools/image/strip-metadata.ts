@@ -28,6 +28,24 @@ function stripPng(b: Bytes): Bytes {
   return join(parts)
 }
 
+/** Drops comments and notes from programs in a GIF, and keeps the pictures and their timing. */
+function stripGif(b: Bytes): Bytes {
+  const table = (flags: number) => (flags & 0x80 ? 3 * 2 ** ((flags & 7) + 1) : 0)
+  /** The position after a chain of blocks that each start with their length. */
+  const skip = (i: number) => { while (i < b.length && b[i]) i += b[i] + 1; return i + 1 }
+  let i = 13 + table(b[10])
+  const parts = [b.subarray(0, i)]
+  while (i < b.length && b[i] !== 0x3b) {
+    const start = i
+    if (b[i] === 0x2c) i = skip(i + 11 + table(b[i + 9]))
+    else if (b[i] === 0x21) i = skip(i + 2)
+    else break
+    const loops = b[start + 1] === 0xff && String.fromCharCode(...b.subarray(start + 3, start + 14)) === 'NETSCAPE2.0'
+    if (b[start] === 0x2c || b[start + 1] === 0xf9 || loops) parts.push(b.subarray(start, i))
+  }
+  return join([...parts, new Uint8Array([0x3b])])
+}
+
 export default {
   id: 'strip-metadata',
   name: 'Remove hidden photo data',
@@ -37,10 +55,11 @@ export default {
   mode: 'each',
   options: [],
   async run([file]) {
-    // PNG is lossless, so its data can be cut out directly. Everything else is redrawn from pixels only,
+    // PNG and GIF are lossless, so their data can be cut out directly. Everything else is redrawn from pixels only,
     // which also applies the rotation that is stored in the removed data.
     const format = sameFormat(file.bytes)
-    const bytes = detect(file.bytes) === 'png' ? stripPng(file.bytes) : await encode(await decode(file), format, 95)
+    const cut = { png: stripPng, gif: stripGif }[detect(file.bytes) as string]
+    const bytes = cut ? cut(file.bytes) : await encode(await decode(file), format, 95)
     return [{ name: rename(file.name, format, '-clean'), bytes }]
   },
 } satisfies Tool

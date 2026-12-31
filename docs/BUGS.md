@@ -1,0 +1,51 @@
+# Bugs found on 31 December 2026
+
+Found by running every tool on real files (photos up to 53 megapixels, 100 files at once, a 250 MB video, PDFs, songs), by checking each result with other software, and by using the app on a phone. Tick a line only when a test shows it is fixed.
+
+## Must fix
+
+- [x] 1. **Phone: the status bar covers the top of the app.** The clock and battery sit on the title and buttons. Every screen, on newer Android.
+- [x] 2. **Phone: the menu opens empty.** Workflows, Settings and About cannot be reached. Also on the website version on phones.
+- [x] 3. **Phone: the three top buttons are squashed.** 26 px wide instead of 44, and 2 px on the smallest phones or with large system text.
+- [x] 4. **Work stops when the app goes to the background,** and stays stuck, for example at 40%. Android pauses it. Now it keeps working, with a notification that shows the time left. Tested on a virtual Android phone with the screen off.
+- [x] 5. **Upscaling is far too slow.** 6 seconds to start and 2 seconds per small piece on one core. Of 100 pictures, none were ready after 35 seconds.
+- [x] 6. **Upscaling refuses large photos,** such as 8192 x 6144.
+- [x] 7. **The Back button throws away a running job** without asking.
+- [x] 8. **CMYK photos are called "damaged".** One such photo also stops a whole collage, GIF or slideshow.
+- [x] 9. **Animated GIFs lose their movement without a word** in Compress, Resize, Crop and every other image tool: 161 frames become 1.
+- [x] 10. **Editing song details re-encodes the song.** The file doubles in size and loses quality. Only the title should change.
+
+## Should fix
+
+- [x] 11. **No time left is shown** while working, and the waiting screen is dull.
+- [x] 12. **Results do not say what changed** in everyday words.
+- [x] 13. The Back button with Options open leaves the page instead of closing Options.
+- [x] 14. Phone held sideways: the picture in Crop and similar tools is out of view.
+- [x] 15. Result screen on phones: the page briefly gets wider than the screen, so "Start again" is cut off.
+- [x] 16. Compress PDF skips photos that are not stored as JPG, so many scans hardly shrink.
+- [x] 17. Repair PDF gives up when the end of the file is missing, although the pages are still there.
+- [x] 18. Changing only the volume of a video, or adding music, re-encodes the picture too. Slow, and loses quality.
+- [x] 19. GIFs made from video have blotchy colours.
+- [x] 20. In the installed apps, AI tools say they "download a helper", but it is already inside the app.
+
+## Small
+
+- [x] 21. Passport photos do not store their print size, so a printer may scale them.
+- [x] 22. A half-downloaded photo is accepted without a warning, with its lower part missing.
+- [x] 23. Office to PDF and web page to PDF are listed in the computer apps, but do not work there without a separate converter.
+
+## Known limits, not bugs
+
+- Handwriting cannot be read as text.
+- A finished job cannot be faster than the device: removing the background takes 1 to 2 seconds per photo on a laptop, and longer on a phone.
+- Remove background can leave bits of a reflection or glow.
+- PDF to Word keeps the text, not the pictures or tables. The tool says so.
+- A moving GIF turned into WebP keeps only its first frame.
+
+## Found from your photo
+
+- [x] 24. **Scrolling over a slider changed it.** A finger on the quality slider while scrolling set it to 1, and in Settings that was kept for every tool. The upscaled photo then came out as three flat greys. Saving the same photo at quality 1 gives 99.6% the same picture.
+
+## Not tested yet
+
+iPhone, Safari, Firefox, Mac, Linux, voice recording, saving from a real link, the two Docker tools.

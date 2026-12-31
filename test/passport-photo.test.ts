@@ -13,3 +13,8 @@ it('makes a single photo and a print sheet', async () => {
     expect(at(sheet, 2, 2)[0]).toBeGreaterThan(250)
   }
 })
+
+it('stores the print size', async () => {
+  const [out] = await runTool('passport-photo', [await png(paint(60, 80, () => [200, 100, 50]))], { sheet: false })
+  expect([...out.bytes.slice(13, 18)]).toEqual([1, 1, 44, 1, 44]) // 300 dots per inch
+})

@@ -4,11 +4,14 @@ import { findMedia, saveMedia, webPageToPdf } from '../engine/link';
 import { catalog, META, shownOptions, WHEN } from './catalog';
 import { find } from './find';
 import { openHtml, renderHtml } from './html';
-import { ANDROID, INSTALLED, saveNative } from './native';
+import { chatter, did, facts, timeLeft } from './changed';
+import { ANDROID, INSTALLED, saveNative, working } from './native';
 import { appFiles, save, startOffline } from './offline';
 import { plan } from './plan';
 
-const TOOLS = catalog(await getTools().catch((e) => { document.querySelector('#main').textContent = 'The tools could not be loaded. Check your connection and reload the page.'; throw e; })).filter((x) => !ANDROID || !x.server); // there is no server part on Android
+const TOOLS = catalog(await getTools().catch((e) => { document.querySelector('#main').textContent = 'The tools could not be loaded. Check your connection and reload the page.'; throw e; })).filter((x) => !ANDROID || !x.server) // there is no server part on Android
+  .filter((x) => !INSTALLED || !['office-to-pdf', 'web-to-pdf'].includes(x.id)) // these need a separate converter
+  .map((x) => INSTALLED ? { ...x, download: undefined } : x); // installed apps have the AI models inside
 const IMG = ['jpg', 'jpeg', 'png', 'webp', 'avif', 'heic', 'heif', 'gif', 'bmp', 'tif', 'tiff', 'ico'];
 const SVG = ['svg'];
 const PDF = ['pdf'];
@@ -133,7 +136,7 @@ const ICONS = {
    plan() turns them into one or more engine tools for each file.
    ========================================================================== */
 const TYPES = { svg: 'image/svg+xml', pdf: 'application/pdf' };
-const toFile = (src) => (o) => { const f = new File([o.blob ?? o.bytes], o.name, { type: TYPES[extOf(o.name)] ?? '' }); sourceOf.set(f, sourceOf.get(src) ?? src); return f; };
+const toFile = (src) => (o) => { const f = new File([o.blob ?? o.bytes], o.name, { type: TYPES[extOf(o.name)] ?? '' }); sourceOf.set(f, sourceOf.get(src) ?? src); f.note = o.note; return f; };
 const engine = {
   async run(id, files, { marks, ...values }, { signal, onResult, onProgress }) {
     const tool = toolById(id);
@@ -206,7 +209,8 @@ const store = {
   set(k, v) { try { localStorage.setItem('dgt.' + k, JSON.stringify(v)); } catch { /* private mode: keep going */ } },
   clear() { try { Object.keys(localStorage).filter((k) => k.startsWith('dgt.')).forEach((k) => localStorage.removeItem(k)); } catch { /* same */ } }
 };
-const settings = { theme: 'system', language: 'en', quality: 0, ...store.get('settings', {}) };
+const LOW = 30, settings = { theme: 'system', language: 'en', quality: 0, ...store.get('settings', {}) };
+if (settings.quality < LOW) settings.quality = 0; // version 1.0.0 could set this by accident while scrolling
 
 const size = (b) => b < 1000 ? `${Math.round(b)} B` : b < 1e6 ? `${Math.round(b / 1e3)} KB` : b < 1e9 ? `${(b / 1e6).toFixed(b < 1e8 ? 1 : 0)} MB` : `${(b / 1e9).toFixed(1)} GB`;
 const byteLen = (b) => b.byteLength ?? b.size;
@@ -473,12 +477,17 @@ function buildOptions(options, values, onChange = () => {}, when = {}) {
       const step = o.step ?? 1, slide = o.max - o.min <= 400;
       const input = h('input', { class: 'inp', type: 'number', inputmode: 'decimal', id, min: String(o.min), max: String(o.max), step: String(step) });
       const range = slide && h('input', { type: 'range', min: String(o.min), max: String(o.max), step: String(step), 'aria-label': o.label, tabindex: '-1' });
-      const show = (v) => { if (document.activeElement !== input) input.value = String(+(+v).toFixed(3)); if (range) { range.value = v; range.style.setProperty('--p', `${(v - o.min) / (o.max - o.min) * 100}%`); } };
+      const low = o.key === 'quality' && h('p', { class: 'err', role: 'status', hidden: true }, 'Very low. Colours and details will be lost.');
+      const show = (v) => { if (low) low.hidden = v >= LOW; if (document.activeElement !== input) input.value = String(+(+v).toFixed(3)); if (range) { range.value = v; range.style.setProperty('--p', `${(v - o.min) / (o.max - o.min) * 100}%`); } };
       input.addEventListener('input', () => { if (input.value !== '' && !Number.isNaN(+input.value)) { const v = clamp(+input.value, o.min, o.max); put(o, v); show(v); } });
       input.addEventListener('blur', () => { input.value = String(+(+values[o.key]).toFixed(3)); });
-      if (range) range.addEventListener('input', () => { put(o, +range.value); show(+range.value); });
+      if (range) {
+        range.addEventListener('input', () => { put(o, +range.value); show(+range.value); });
+        // A finger that starts on the slider but scrolls the page must not change it.
+        let was; range.addEventListener('pointerdown', () => { was = values[o.key]; }); range.addEventListener('pointercancel', () => { put(o, was); show(was); });
+      }
       const boxed = h('span', { class: `withunit ${o.unit ? '' : 'nounit'}` }, input, o.unit && h('span', { class: 'unit', 'aria-hidden': 'true' }, o.unit));
-      el = h('div', { class: 'field' }, h('label', { for: id }, o.label, o.unit && h('span', { class: 'sr' }, ` in ${o.unit}`)), slide ? h('div', { class: 'numrow' }, range, boxed) : boxed);
+      el = h('div', { class: 'field' }, h('label', { for: id }, o.label, o.unit && h('span', { class: 'sr' }, ` in ${o.unit}`)), slide ? h('div', { class: 'numrow' }, range, boxed) : boxed, low);
       show(values[o.key]); controls[o.key] = { set: (v) => { values[o.key] = v; show(v); } };
     } else if (o.type === 'select' && o.choices.length <= 4) {
       const long = o.choices.some((c) => c.label.length > 15) || (o.choices.length > 3 && o.choices.some((c) => c.label.length > 7));
@@ -532,6 +541,36 @@ const picker = (items, onPick) => {          // "2 of 12" with previous and next
   out.textContent = `1 of ${items.length}`;
   return h('span', { class: 'row' }, iconBtn('Previous file', 'left', () => go(-1), 'quiet'), out, iconBtn('Next file', 'right', () => go(1), 'quiet'));
 };
+// Two pictures on top of each other, with a handle to slide between them.
+function slider(before, after) {
+  const range = h('input', { type: 'range', min: '0', max: '100', value: '50', 'aria-label': 'Slide to compare before and after' });
+  const l = h('span', { class: 'tag2 l' }, 'Before'), r = h('span', { class: 'tag2 r' }, 'After');
+  const cmp = h('div', { class: 'cmp', style: '--cut:50%' }, before, h('div', { class: 'clip' }, after), h('div', { class: 'bar2' }), range), stage = h('div', { class: 'stage' }, cmp, l, r);
+  range.addEventListener('input', () => cmp.style.setProperty('--cut', `${range.value}%`)); return { range, l, r, cmp, stage };
+}
+// Size, length and number of pages of a file, and a picture of it.
+async function lookAt(x) {
+  const out = { bytes: x.file.size, ext: extOf(x.file.name) };
+  if (x.kind === 'pdf') { const d = await pdfOf(x.file); out.pages = d.count; const { bitmap } = await d.page(0, 700), c = h('canvas', { width: bitmap.width, height: bitmap.height }); c.getContext('2d').drawImage(bitmap, 0, 0); bitmap.close(); out.src = c.toDataURL(); }
+  else if (x.kind === 'video' || x.kind === 'audio') { const v = h(x.kind, { preload: 'metadata' }); v.src = urlOf(x.file); await new Promise((r) => { v.onloadedmetadata = v.onerror = r; setTimeout(r, 4000); }); if (isFinite(v.duration)) out.seconds = v.duration; if (v.videoWidth) { out.width = v.videoWidth; out.height = v.videoHeight; out.src = await posterOf(x.file); } v.removeAttribute('src'); }
+  else if (x.kind === 'image' || x.kind === 'svg') { const im = new Image(); im.src = out.src = await pictureOf(x) ?? ''; await im.decode(); out.width = im.naturalWidth; out.height = im.naturalHeight; }
+  return out;
+}
+// The result in everyday words, with before and after next to each other.
+function whatChanged(done, steps, stopped) {
+  const first = [...steps.map((x) => did(x.toolId, x.options)), ...steps.filter((x) => x.options.quality < LOW).slice(0, 1).map((x) => `It was saved at quality ${x.options.quality} out of 100, so colours and details are lost. For a better result, raise Quality in Options.`)].filter(Boolean), list = h('ul', {}, first.map((x) => h('li', {}, x))), pics = h('div', {}), el = h('section', { class: 'changed', 'aria-labelledby': 'h-changed' }, h('h2', { id: 'h-changed' }, 'What changed'), list, pics); let turn = 0;
+  const show = async (j) => {
+    const mine = ++turn, own = [...new Set(j.output.map((o) => o.note).filter(Boolean))].map((x) => h('li', {}, x)); list.replaceChildren(...first.map((x) => h('li', {}, x)), ...own);
+    if (j.xs.length > 1 || j.output.length !== 1) return pics.replaceChildren();
+    const [was, now] = await Promise.all([lookAt(j.xs[0]), lookAt(wrapFile(j.output[0].bytes))].map((p) => p.catch(() => null))); if (mine !== turn || !was || !now) return;
+    list.append(...facts(was, now).map((x) => h('li', {}, x)));
+    if (!was.src || !now.src) return pics.replaceChildren(); const a = h('img', { alt: 'Before', src: was.src }), b = h('img', { alt: 'After', src: now.src });
+    const same = !/crop|rotate|flip|trim|tilt|passport|collage/.test(steps.map((x) => x.toolId).join()) && was.width && now.width && Math.abs(was.width / was.height / (now.width / now.height) - 1) < 0.01;
+    if (same) { a.style.width = b.style.width = `${Math.max(was.width, now.width)}px`; b.style.aspectRatio = a.style.aspectRatio = `${was.width}/${was.height}`; }
+    pics.replaceChildren(same ? slider(a, b).stage : h('div', { class: 'pair' }, h('figure', {}, a, h('figcaption', {}, 'Before')), h('figure', {}, b, h('figcaption', {}, 'After'))));
+  };
+  show(done[0]).catch(() => {}); const pick = picker(done, (j) => show(j).catch(() => {})); if (pick) el.append(pick); return el;
+}
 const viewable = new WeakMap();                // browsers cannot show these formats, so we convert a copy
 const pictureOf = async ({ file, kind }) => {
   if (kind === 'video') return posterOf(file);
@@ -586,10 +625,7 @@ const WORK = {
   // Before and after, with a live size from the engine for one file.
   compare({ tool, items, values }) {
     const before = h('img', { alt: 'Before' }), after = h('img', { alt: 'After' }), video = tool.category === 'video';
-    const range = h('input', { type: 'range', min: '0', max: '100', value: '50', 'aria-label': 'Slide to compare before and after' });
-    const l = h('span', { class: 'tag2 l' }, 'Before'), r = h('span', { class: 'tag2 r' }, 'After');
-    const cmp = h('div', { class: 'cmp', style: '--cut:50%' }, before, h('div', { class: 'clip' }, after), h('div', { class: 'bar2' }), range), stage = h('div', { class: 'stage' }, cmp, l, r);
-    range.addEventListener('input', () => cmp.style.setProperty('--cut', `${range.value}%`));
+    const { range, l, r, cmp, stage } = slider(before, after);
     let x = items[0], ctrl, timer, zoom = 1;
     // A quick stand-in look until the engine's own picture arrives.
     const look = () => { const o = values, k = (n) => 1 + (n ?? 0) / 100; return { blur: `blur(${(o.radius ?? 0) / 3}px)`, grayscale: 'grayscale(1)', threshold: 'grayscale(1) contrast(30)', sepia: 'sepia(.85)', invert: 'invert(1)', posterize: 'contrast(1.8) saturate(1.5)', sharpen: 'contrast(1.2)', duotone: 'grayscale(1) sepia(1) hue-rotate(200deg) saturate(2)', adjust: `brightness(${k(o.brightness)}) contrast(${k(o.contrast)}) saturate(${k(o.saturation)})`, 'adjust-video': `brightness(${o.brightness}%) contrast(${o.contrast}%) saturate(${o.saturation}%) blur(${o.blur / 3}px)`, compress: o.quality < 35 ? `blur(${(35 - o.quality) / 40}px)` : 'none' }[tool.id] ?? 'none'; };
@@ -948,7 +984,7 @@ function makeBench(cfg) {
     drawJobs(); if (cfg.solo && !phone.matches) root.scrollIntoView(); go(jobs, extra); cfg.lastExtra = extra;
   }
   async function go(todo, extra) {
-    phase = 'working'; stopped = false; ctrl = new AbortController(); const S = steps(), t0 = performance.now(); todo.forEach((j) => { j.state = 'wait'; j.part = 0; j.error = null; j.files = j.xs.map((x) => x.file); });
+    phase = 'working'; stopped = false; ctrl = new AbortController(); const S = steps(), t0 = performance.now(); clearInterval(clock); began = t0; clock = setInterval(tick, 1000); leave.push(() => clearInterval(clock)); awake(true); todo.forEach((j) => { j.state = 'wait'; j.part = 0; j.error = null; j.files = j.xs.map((x) => x.file); });
     paintTray(true); announce(`Started. ${todo.length} to do.`); let finished = [], rate = 0; let live = todo;
     try {
       for (let k = 0; k < S.length && live.length; k++) {
@@ -957,14 +993,24 @@ function makeBench(cfg) {
         await engine.run(step.toolId, flat.map((x) => x[0]), { ...step.options, ...extra }, { signal: ctrl.signal, onProgress: (f, i) => { const j = one ? live[0] : flat[i]?.[1]; if (j && j.state !== 'done') { j.state = 'busy'; j.part = (k + f) / S.length; paintJob(j); paintTray(); } },
           onResult: (r) => {
             const j = who.get(r.input[0]); if (!j) return;
-            if (r.error) { j.state = 'bad'; j.error = r.error; j.part = 1; } else if (last) { j.state = 'done'; j.output = r.output.map((o) => ({ name: o.name, bytes: toFile(r.input[0])(o) })); j.part = 1; } else { j.files = r.output.map(toFile(r.input[0])); j.part = (k + 1) / S.length; if (!next.includes(j)) next.push(j); }
+            if (r.error) { j.state = 'bad'; j.error = r.error; j.part = 1; } else if (last) { j.state = 'done'; j.output = r.output.map((o) => ({ name: o.name, bytes: toFile(r.input[0])(o), note: o.note })); j.part = 1; } else { j.files = r.output.map(toFile(r.input[0])); j.part = (k + 1) / S.length; if (!next.includes(j)) next.push(j); }
             const now = performance.now(); finished.push(now); finished = finished.filter((x) => now - x < 1000); rate = finished.length; paintJob(j, rate <= 10); paintTray();
             const q = Math.floor(jobs.filter((x) => x.part === 1).length / jobs.length * 4); if (q > lastSay && q < 4) { lastSay = q; announce(`${jobs.filter((x) => x.part === 1).length} of ${jobs.length} done`); }
           } });
         live = next;
       }
     } catch (e) { if (e.name !== 'AbortError') { jobs.filter((j) => j.state !== 'done' && j.state !== 'bad').forEach((j) => { j.state = 'bad'; j.error = 'Something went wrong while working on this file.'; }); console.error(e); } stopped = ctrl.signal.aborted; }
+    clearInterval(clock); awake(false); working(null);
     if (!root.isConnected) return; phase = 'done'; lastSay = 0; cfg.stepNow = ''; cfg.took = performance.now() - t0; finish();
+  }
+  // Once a second: time left, and something new to read.
+  let clock, began, lock; const share = () => jobs.reduce((m, j) => m + j.part, 0) / jobs.length;
+  const awake = (on) => { if (on) navigator.wakeLock?.request('screen').then((l) => { if (phase === 'working') lock = l; else l.release(); }).catch(() => {}); else { lock?.release().catch(() => {}); lock = null; } };
+  function tick() {
+    if (phase !== 'working' || !ink) return; const ms = performance.now() - began, p = share(), left = timeLeft(ms, p), lines = chatter(kindName, ANDROID, !!tool?.server); ink.left.textContent = left;
+    if (ms > 2500) ink.fun.hidden = false; const say = lines[Math.floor(ms / 6000) % lines.length];
+    if (ink.say.textContent !== say) { ink.say.textContent = say; animate(ink.say, [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 270, easing: EASE.out }); }
+    working(cfg.title, left, p);
   }
   const again = (list) => { list.forEach((j) => { j.state = 'wait'; }); drawJobs(); go(list, cfg.lastExtra); };
   const outs = () => jobs.flatMap((j) => j.output ?? []);
@@ -994,19 +1040,19 @@ function makeBench(cfg) {
     root.classList.remove('is-empty'); main.classList.add('has-run'); sheetDlg?.close(); optBox.hidden = true; body.hidden = false; jobs.forEach((j) => { j.parts = null; });
     ul = h('ol', { class: 'files', 'data-part': 'results' }); inPieces(ul, jobs, jobRow); mainCol.replaceChildren(ul);
     const x = items[0], stamp = h('span', { class: 'stamp', hidden: true }, t('done')), art = h('div', { class: 'sheet1 reg', 'data-family': kindName }, inkLayers(x));
-    ink = { x, art, stamp, big: h('div', {}), line: h('p', { class: 'muted', style: 'margin-top:8px' }), sizes: h('div') };
-    body.replaceChildren(h('div', { class: 'outtray', 'aria-hidden': 'true' }, jobs.length > 1 || items.length > 1 ? [h('span', { class: 'under1' }), h('span', { class: 'under1' })] : null, art, stamp), h('div', { 'data-part': 'progress' }, ink.big, ink.line), ink.sizes); body.scrollTop = 0; if (phone.matches) scrollTo(0, 0);
+    const say = h('p', {}); ink = { x, art, stamp, big: h('div', {}), line: h('p', { class: 'muted', style: 'margin-top:8px' }), left: h('p', { class: 'left' }), say, fun: h('div', { class: 'fun', hidden: true, 'aria-hidden': 'true' }, h('div', { class: 'hop' }, Object.entries(FAMILIES).map(([k, f]) => h('span', { 'data-family': k }, marker(k, f.shape)))), say), sizes: h('div') };
+    body.replaceChildren(h('div', { class: 'outtray', 'aria-hidden': 'true' }, jobs.length > 1 || items.length > 1 ? [h('span', { class: 'under1' }), h('span', { class: 'under1' })] : null, art, stamp), h('div', { 'data-part': 'progress' }, ink.big, ink.left, ink.line, ink.fun), ink.sizes); body.scrollTop = 0; if (phone.matches) scrollTo(0, 0);
   }
   function paintTray(fresh) {
-    if (!ink) return; const n = jobs.length, d = jobs.filter((j) => j.part === 1).length, p = jobs.reduce((m, j) => m + j.part, 0) / n;
-    if (fresh) { const bar = h('progress', { max: '1', 'aria-label': 'Progress' }); ink.bar = bar; const stop = btn(t('cancel'), 'close', () => ctrl.abort()); const had = run.contains(document.activeElement); run.hidden = false; run.replaceChildren(h('div', { class: 'meter' }, bar), stop); if (had) stop.focus(); ink.sizes.replaceChildren(); ink.stamp.hidden = true; ink.art.className = 'sheet1 reg'; }
+    if (!ink) return; const n = jobs.length, d = jobs.filter((j) => j.part === 1).length, p = share();
+    if (fresh) { const bar = h('progress', { max: '1', 'aria-label': 'Progress' }); ink.bar = bar; const stop = btn(t('cancel'), 'close', () => ctrl.abort()); const had = run.contains(document.activeElement); run.hidden = false; run.replaceChildren(h('div', { class: 'meter' }, bar), stop); if (had) stop.focus(); ink.sizes.replaceChildren(); ink.stamp.hidden = true; ink.art.className = 'sheet1 reg'; ink.left.textContent = ''; ink.fun.hidden = true; }
     flap(ink.big, n > 1 ? `${d} of ${n}` : `${Math.round(p * 100)}%`);
-    ink.line.textContent = cfg.stepNow || (n > 1 ? 'Finished files are ready to download now.' : tool?.download ? 'The first time takes longer, while the helper downloads.' : 'Hang tight.');
+    ink.line.textContent = cfg.stepNow || (n > 1 ? 'Finished files are ready to download now.' : tool?.download && p < 0.1 ? 'The first time takes longer, while the helper downloads.' : '');
     if (p) ink.bar.value = p; ink.art.style.setProperty('--o', String(1 - p));
   }
   function finish() {
     const ok = doneN(), bad = jobs.filter((j) => j.state === 'bad'), rest = jobs.filter((j) => j.state === 'wait' || j.state === 'busy'); if (!ok && !bad.length) { phase = 'files'; draw(); return toast('Cancelled. Your files are still here.'); }
-    rest.forEach((j) => { j.state = 'wait'; j.part = 0; }); jobs.forEach((j) => paintJob(j)); const files = outs();
+    ink.left.textContent = ''; ink.fun.hidden = true; rest.forEach((j) => { j.state = 'wait'; j.part = 0; }); jobs.forEach((j) => paintJob(j)); const files = outs();
     const from = jobs.filter((j) => j.output).reduce((n, j) => n + j.xs.reduce((m, x) => m + x.file.size, 0), 0), to = files.reduce((n, f) => n + byteLen(f.bytes), 0), less = Math.round(100 - to / from * 100);
     ink.art.classList.add('snap'); ink.art.style.setProperty('--o', '0'); const real = face(files.length === 1 ? wrapFile(files[0].bytes) : ink.x, false); if (real.tagName === 'IMG') { real.classList.add('real'); ink.art.append(real); requestAnimationFrame(() => ink.art.classList.add('aligned')); }
     const perfect = ok === jobs.length;
@@ -1020,7 +1066,7 @@ function makeBench(cfg) {
     if (bad.length) { bad.slice().reverse().forEach((j) => { if (j.el) ul.prepend(j.el); }); }
     const outItems = files.slice(0, 2000).map((o) => { return wrapFile(o.bytes); }), offers = suggest(outItems, 4, tool?.id);
     const more = offers.length ? h('section', { class: 'next' }, h('h2', {}, t('next')), h('div', { class: 'drawers' }, offers.map((o) => { const a = toolLink(o.tool, 'drawer', null, toolMark(o.tool), h('span', {}, h('b', {}, o.label), h('small', {}, o.tool.description)), h('span', { class: 'pull', 'aria-hidden': 'true' })); a.addEventListener('click', () => { held = outItems; }, true); return a; }))) : null;
-    mainCol.replaceChildren(...[...notes, ul, more].filter(Boolean)); announce(`${ok} of ${jobs.length} done.${bad.length ? ` ${bad.length} did not work.` : ''}`);
+    mainCol.replaceChildren(...[...notes, ok && whatChanged(jobs.filter((j) => j.state === 'done'), steps(), stopped), ul, more].filter(Boolean)); announce(`${ok} of ${jobs.length} done.${bad.length ? ` ${bad.length} did not work.` : ''}`);
   }
   draw(); takeFiles = take;
   return { root, take, start, redraw: draw, paintRun, get items() { return items; } };
@@ -1196,7 +1242,7 @@ function settingsView() {
 }
 function aboutView() {
   const P = (...x) => h('p', {}, x);
-  return [h('div', { class: 'wrap' }, h('article', { class: 'prose' }, h('h1', { tabindex: '-1' }, 'About and privacy'), P('Damn Good Toolkit is a free set of tools for photos, SVGs, PDFs, video and audio. No account, no watermark on your results, no waiting line.'), h('h2', {}, 'Where your files go'), P('Nowhere, except for the tools listed below. Your browser opens your files and does the work on your own device. We cannot see them, and there is no copy to delete.'), !ANDROID && h('h2', {}, 'The tools that use the server part'), !ANDROID && P(`${TOOLS.filter((x) => x.server).map((x) => x.name).join(', ')}. Each one says so before you start. If you run the app yourself, that part is on your own computer. A file is converted and deleted. A link is opened for you and its content is passed on.`), h('h2', {}, 'The tools that download a helper'), P(`${TOOLS.filter((x) => x.download).map((x) => `${x.name} (${x.download} MB)`).join(', ')}. The helper downloads once, the first time you use the tool. ${TOOLS.filter((x) => meta(x).helper).map((x) => x.name).join(' and ')} download word lists from cdn.jsdelivr.net. Your file still stays with you.`), h('h2', {}, 'What we keep on your device'), P('Your favourites, recent tools, workflows and settings, and the app itself so that it opens without internet. Clear them any time in Settings.'), h('h2', {}, 'Limits'), P('There is no limit on the number of files. Very large files are limited by the memory in your device, and we warn you before a big job starts.'), h('h2', {}, 'Built with'), P('Open-source software, fonts and AI models. ', h('a', { href: '/licences.txt', target: '_blank' }, 'See their licences'), '.')))];
+  return [h('div', { class: 'wrap' }, h('article', { class: 'prose' }, h('h1', { tabindex: '-1' }, 'About and privacy'), P('Damn Good Toolkit is a free set of tools for photos, SVGs, PDFs, video and audio. No account, no watermark on your results, no waiting line.'), h('h2', {}, 'Where your files go'), P('Nowhere, except for the tools listed below. Your browser opens your files and does the work on your own device. We cannot see them, and there is no copy to delete.'), !ANDROID && h('h2', {}, 'The tools that use the server part'), !ANDROID && P(`${TOOLS.filter((x) => x.server).map((x) => x.name).join(', ')}. Each one says so before you start. If you run the app yourself, that part is on your own computer. A file is converted and deleted. A link is opened for you and its content is passed on.`), h('h2', {}, 'The tools that download a helper'), P(`${INSTALLED ? '' : `${TOOLS.filter((x) => x.download).map((x) => `${x.name} (${x.download} MB)`).join(', ')}. The helper downloads once, the first time you use the tool. `}${TOOLS.filter((x) => meta(x).helper).map((x) => x.name).join(' and ')} download word lists from cdn.jsdelivr.net. Your file still stays with you.`), h('h2', {}, 'What we keep on your device'), P('Your favourites, recent tools, workflows and settings, and the app itself so that it opens without internet. Clear them any time in Settings.'), h('h2', {}, 'Limits'), P('There is no limit on the number of files. Very large files are limited by the memory in your device, and we warn you before a big job starts.'), h('h2', {}, 'Built with'), P('Open-source software, fonts and AI models. ', h('a', { href: '/licences.txt', target: '_blank' }, 'See their licences'), '.')))];
 }
 function lostView() { const m = marker('image', 'search'); m.style.cssText = 'width:150px;height:150px'; m.dataset.family = 'image'; return [h('div', { class: 'wrap' }, h('div', { class: 'lost' }, m, h('h1', { tabindex: '-1' }, 'Nothing on this shelf.'), h('p', { style: 'font-size:1.125rem' }, 'That page does not exist, or it moved. Search for the tool you need.'), h('div', { class: 'row' }, btn(t('search'), 'search', openFinder, 'main big'), h('a', { class: 'btn big', href: '#/' }, 'See all tools'))))]; }
 
@@ -1212,11 +1258,11 @@ function setTheme(slide) {
 }
 dark.addEventListener('change', () => setTheme());
 // One tap between day and night. "Match device" stays in Settings.
-const themeBtn = iconBtn('', 'half', () => { settings.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; store.set('settings', settings); setTheme(true); });
+const themeBtn = iconBtn('', 'half', () => { settings.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; store.set('settings', settings); setTheme(true); }, 'themebtn');
 function chrome() {
   document.documentElement.lang = settings.language; const here = location.hash.split('/')[1];
   const links = () => [['workflows'], ['settings'], ['about']].map(([k]) => h('a', { href: `#/${k}`, 'aria-current': here === k ? 'page' : null }, t(k)));
-  const menu = h('div', { class: 'menu', id: 'menu', popover: 'auto', onclick: (e) => e.target.closest('a') && menu.hidePopover() }, h('nav', { 'aria-label': 'Menu' }, links()));
+  const menu = h('div', { class: 'menu', id: 'menu', popover: 'auto', onclick: (e) => e.target.closest('a') && menu.hidePopover() }, h('nav', { 'aria-label': 'Menu' }, links()), h('button', { type: 'button', onclick: () => { menu.hidePopover(); themeBtn.click(); } }, icon('half'), 'Day or night'));
   $('.top').replaceChildren(h('div', { class: 'wrap' }, h('a', { class: 'brand', href: '#/', 'data-t': 'Damn Good Toolkit' }, 'Damn Good Toolkit'), h('button', { class: 'btn findbtn', type: 'button', 'aria-label': t('search'), 'aria-keyshortcuts': '/ Control+K', onclick: openFinder }, icon('search'), h('span', {}, t('search')), h('kbd', { 'aria-hidden': 'true' }, '/')), h('nav', { 'aria-label': 'Main' }, links()), themeBtn, h('button', { class: 'btn icon menubtn', type: 'button', 'aria-label': 'Menu', popovertarget: 'menu' }, icon('menu')), menu));
   $('.foot').replaceChildren(h('div', { class: 'wrap' }, h('span', { style: 'margin-right:auto' }, 'Free. No account. No limit on the number of files.'), h('a', { href: '#/about' }, 'Privacy'), h('a', { href: '#/settings' }, t('settings'))));
 }
@@ -1235,7 +1281,16 @@ function route() {
   if (first || calm() || !document.startViewTransition) return go();
   const v = document.startViewTransition(go); v.ready.catch(() => {}); v.finished.catch(() => {});   // a newer page change may replace this one
 }
-addEventListener('hashchange', route);
+// Back first closes what is open, and never throws away running work without asking.
+let depth = 0, here = location.hash, sure = false; history.replaceState({ n: 0 }, '');
+addEventListener('hashchange', () => {
+  const n = history.state?.n, back = n != null && n < depth, open = $('dialog[open]'), to = location.hash, busy = main.querySelector('.meter') && !sure; sure = false;
+  if (busy || (back && open)) {
+    history.pushState({ n: depth }, '', here || '#/'); if (open) return open.close();
+    return void dialog('Stop this job?', h('p', {}, 'It is still working. If you leave this page, it stops.'), [{ label: 'Keep working', safe: true, main: true }, { label: 'Stop and leave', fn: () => { sure = true; location.hash = to || '#/'; } }]);
+  }
+  depth = n ?? depth + 1; history.replaceState({ n: depth }, ''); here = to; route();
+});
 
 /* Files can be dropped or pasted anywhere on the page. */
 let deep = 0; const holding = (on, n) => { document.documentElement.classList.toggle('hold', on); if (on) document.querySelectorAll('.heldn').forEach((e) => { e.textContent = n ? `Let go of ${n} ${n === 1 ? 'file' : 'files'}` : 'Let go'; }); };

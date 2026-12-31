@@ -5,11 +5,15 @@ export interface FileData {
   bytes: Bytes
   /** Set for video and audio, which are read from disk in pieces. bytes is then empty. */
   blob?: Blob
+  /** Something the person should know about this result, in plain words. */
+  note?: string
 }
 
 export interface RunContext {
   /** 0 to 1 */
   progress(fraction: number): void
+  /** How many files this tool was given in total, when each runs by itself. */
+  batch?: number
 }
 
 /** RGBA, 8 bits per channel: the same shape as the browser's ImageData. */

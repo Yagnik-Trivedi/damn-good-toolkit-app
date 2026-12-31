@@ -6,6 +6,7 @@ export interface Job {
   tool: string
   files: File[]
   options: OptionValues
+  batch: number
 }
 export type Progress = { progress: number }
 export type Reply = { ok: true; files: FileData[] } | { ok: false; error: string; detail?: string }
@@ -28,7 +29,7 @@ self.onmessage = async ({ data }: MessageEvent<Job | 'list'>) => {
       last = Date.now()
       self.postMessage({ progress: Math.min(1, Math.max(0, fraction)) } satisfies Progress)
     }
-    reply = { ok: true, files: await runTool(data.tool, files, data.options, { progress }) }
+    reply = { ok: true, files: await runTool(data.tool, files, data.options, { progress, batch: data.batch }) }
   } catch (e) {
     if (!(e instanceof UserError)) console.error(e)
     reply = { ok: false, error: e instanceof UserError ? e.message : 'Something went wrong with this file.', detail: describe(e) }
