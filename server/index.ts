@@ -21,6 +21,8 @@ export interface AppOptions extends FetchOptions {
   root?: string
   /** Set only behind a proxy of your own. Otherwise visitors could pretend to be someone else. */
   trustProxy?: boolean
+  /** Answer only to this computer's own name, so a website cannot point its own address at us. */
+  localOnly?: boolean
 }
 
 const json = (res: ServerResponse, status: number, body: unknown) => {
@@ -37,6 +39,7 @@ export function createApp(options: AppOptions = {}): Server {
     const stop = new AbortController()
     res.on('close', () => stop.abort())
     try {
+      if (options.localOnly && !/^(localhost|127\.0\.0\.1):\d+$/.test(req.headers.host ?? '')) throw new LinkError('Not found', 404)
       const { pathname, searchParams } = new URL(req.url ?? '/', 'http://localhost')
       if (!pathname.startsWith('/api/')) {
         if (['GET', 'HEAD'].includes(req.method!) && options.root && (await sendFile(options.root, pathname, req, res))) return

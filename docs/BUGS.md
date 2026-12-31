@@ -40,11 +40,27 @@ Found by running every tool on real files (photos up to 53 megapixels, 100 files
 - A finished job cannot be faster than the device: removing the background takes 1 to 2 seconds per photo on a laptop, and longer on a phone.
 - Remove background can leave bits of a reflection or glow.
 - PDF to Word keeps the text, not the pictures or tables. The tool says so.
-- A moving GIF turned into WebP keeps only its first frame.
+- AI upscaling is slow: about 31 seconds for a 900 x 1600 photo on a laptop, and probably longer on a phone. The automatic choice uses a quick method for photos of that size and larger.
+- A very large photo may come out less than 2 times larger on a phone, because the phone cannot hold more. The app says so.
+- GIFs made from video are about 20% larger than in version 1.0.0, because their colours are better.
+- Some phone brands stop apps in the background more strictly than Android itself does.
 
 ## Found from your photo
 
 - [x] 24. **Scrolling over a slider changed it.** A finger on the quality slider while scrolling set it to 1, and in Settings that was kept for every tool. The upscaled photo then came out as three flat greys. Saving the same photo at quality 1 gives 99.6% the same picture.
+
+## Found while checking the fixes
+
+- [x] 25. The first new AI upscaling wiped out fine detail, such as the carving on a wall. The lost detail is now added back.
+- [x] 26. Making a GIF from a video became 3 times slower. Fixed: 1.6 seconds for a 4 second clip.
+- [ ] 27. **A moving GIF turned into WebP keeps only its first frame,** without a word.
+
+## Safety check
+
+- [ ] 28. The Android app had no rule about which addresses it may contact. The computer app did. Fix written in `scripts/android.mjs`, not tested yet.
+- [ ] 29. Android could copy the app's settings to the owner's online backup, although we say everything stays on the device. Fix written in `scripts/android.mjs`, not tested yet.
+- [x] 30. A hostile website could have reached the computer app's small server by pretending to be this computer. It could only have fetched public files with it.
+- [x] 31. Three outdated packages could freeze the SVG tool on a hostile file.
 
 ## Not tested yet
 

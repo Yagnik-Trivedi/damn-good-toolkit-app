@@ -9,7 +9,7 @@ const PORT = 47_831
 const ALLOWED = new Set(['media', 'clipboard-read', 'clipboard-sanitized-write', 'persistent-storage'])
 
 async function start() {
-  const server = createApp({ root: join(app.getAppPath(), 'dist'), converter: process.env.CONVERTER_URL })
+  const server = createApp({ root: join(app.getAppPath(), 'dist'), converter: process.env.CONVERTER_URL, localOnly: true })
   const listen = (port: number) => new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolve) })
   await listen(PORT).catch(() => listen(0)) // another program has it: works, but without the saved settings
   const home = `http://localhost:${(server.address() as AddressInfo).port}`

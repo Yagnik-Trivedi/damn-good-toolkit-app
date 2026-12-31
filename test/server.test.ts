@@ -171,3 +171,12 @@ it('serves the page for pasted code as a stranger, and everything else with the 
   for (const path of ['/icon.svg', '/%73andbox.html', '//sandbox.html']) expect((await policy(path)) ?? "script-src 'self'").toContain("script-src 'self'")
   app.close()
 })
+
+it('answers only to its own name in the installed app', async () => {
+  const app = createApp({ localOnly: true, root: '.' })
+  await new Promise<void>((done) => app.listen(0, '127.0.0.1', done))
+  const { port } = app.address() as AddressInfo
+  const status = (host: string) => new Promise((done) => request({ port, host: '127.0.0.1', path: '/package.json', headers: { host } }, (res) => { res.resume(); done(res.statusCode) }).end())
+  expect([await status(`localhost:${port}`), await status(`127.0.0.1:${port}`), await status(`evil.example:${port}`), await status('localhost.evil.example')]).toEqual([200, 200, 404, 404])
+  app.close()
+})

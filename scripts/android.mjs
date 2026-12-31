@@ -3,6 +3,7 @@
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, globSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { APP_HEADERS } from '../server/static.ts'
 
 const { version } = JSON.parse(readFileSync('package.json', 'utf8')), [major, minor, patch] = version.split('.').map(Number)
 const { ANDROID_HOME, ANDROID_KEYSTORE: keystore, ANDROID_KEYSTORE_PASSWORD: password } = process.env
@@ -28,6 +29,11 @@ edit('android/app/src/main/AndroidManifest.xml', (s) => s.replace('</manifest>',
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 </manifest>`))
+// The computer app gets these rules from its server. Here the page has to carry them, so that nothing can send files away.
+const rules = APP_HEADERS['content-security-policy'].replace(/; frame-ancestors [^;]*/, '') // not allowed in a page
+edit('android/app/src/main/assets/public/index.html', (s) => s.replace(/<meta charset="utf-8" ?\/?>/i, `$&<meta http-equiv="Content-Security-Policy" content="${rules}">`))
+// Settings stay on this phone too, instead of in the owner's online backup.
+edit('android/app/src/main/AndroidManifest.xml', (s) => s.replace('android:allowBackup="true"', 'android:allowBackup="false"'))
 edit('android/app/build.gradle', (s) => s.replace(/versionCode .*/, `versionCode ${major * 10_000 + minor * 100 + patch}`).replace(/versionName .*/, `versionName "${version}"`))
 rmSync('android/app/src/main/res/mipmap-anydpi-v26', { recursive: true, force: true })
 for (const icon of globSync('android/app/src/main/res/mipmap-*/ic_launcher*.png')) copyFileSync('public/icon-192.png', icon)

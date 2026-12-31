@@ -115,5 +115,12 @@
       "category": "Utility",
       "maintainer": "Yagnik Trivedi <178906363+Yagnik-Trivedi@users.noreply.github.com>"
     }
+  },
+  "overrides": {
+    "svgo": {
+      "css-select": "^7.0.0",
+      "css-what": "^8.1.0"
+    },
+    "domutils": "^4.1.2"
   }
 }
