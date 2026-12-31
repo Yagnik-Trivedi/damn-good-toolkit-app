@@ -6,7 +6,7 @@ Describe what you need, such as "my photo must be under 200 kb", and it opens th
 
 ## Get the app
 
-Download it from [Releases](https://github.com/Yagnik-Trivedi/damn-good-toolkit/releases):
+Download it from the [download page](https://yagnik-trivedi.github.io/damn-good-toolkit-download/):
 
 | Device | File |
 |---|---|

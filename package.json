@@ -61,7 +61,7 @@
   },
   "description": "Image, SVG, PDF, video and audio tools that run on your own device.",
   "author": "Yagnik Trivedi",
-  "homepage": "https://github.com/Yagnik-Trivedi/damn-good-toolkit",
+  "homepage": "https://yagnik-trivedi.github.io/damn-good-toolkit-download/",
   "main": "build/main.mjs",
   "build": {
     "appId": "io.github.yagniktrivedi.damngoodtoolkit",
