@@ -2,7 +2,7 @@
 
 Image, SVG, PDF, video and audio tools that run on your own device. No file-count limits, no account, no watermarks.
 
-> In development. The tools and the interface work. See `docs/NEXT.md` for what is left.
+> In development. Version 1 is built but not launched. See `docs/NEXT.md` for what is left.
 
 ## Develop
 
@@ -25,6 +25,8 @@ npm run server         # links, web pages and Office files
 - `src/engine/client.ts`: what the interface calls. Runs jobs in background workers.
 - `src/ui/catalog.ts`: order, icons and search words of the tools. A new tool needs a line here.
 - `src/ui/find.ts`: finds tools from a description. Add missed sentences to `test/find.test.ts`.
+- `src/ui/html.ts` and `public/sandbox.html`: turn pasted HTML code into pictures, in a frame that cannot reach the app or the internet.
+- `src/ui/offline.ts` and `public/sw.js`: open the app without internet.
 - `src/ui/plan.ts`: turns what was marked on screen into engine options.
 - `src/ui/app.js`, `style.css`: the interface.
 - `test/<id>.test.ts`: one test file per tool.

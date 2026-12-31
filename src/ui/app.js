@@ -3,6 +3,8 @@ import { getTools, openPdf, run } from '../engine/client';
 import { findMedia, saveMedia, webPageToPdf } from '../engine/link';
 import { catalog, META, shownOptions, WHEN } from './catalog';
 import { find } from './find';
+import { openHtml, renderHtml } from './html';
+import { appFiles, save, startOffline } from './offline';
 import { plan } from './plan';
 
 const TOOLS = catalog(await getTools().catch((e) => { document.querySelector('#main').textContent = 'The tools could not be loaded. Check your connection and reload the page.'; throw e; }));
@@ -460,7 +462,7 @@ function openFinder() {
    ========================================================================== */
 function buildOptions(options, values, onChange = () => {}, when = {}) {
   const controls = {}, fields = h('div', { class: 'fields' }), rows = {};
-  const relate = () => { for (const [k, [other, v]] of Object.entries(when)) if (rows[k]) rows[k].hidden = values[other] !== v; };
+  const relate = () => { for (const [k, [other, ...v]] of Object.entries(when)) if (rows[k]) rows[k].hidden = !v.includes(values[other]); };
   const put = (o, v) => { values[o.key] = v; relate(); onChange(o.key, v); };
   for (const o of options) {
     if (!(o.key in values)) values[o.key] = o.default;
@@ -1073,10 +1075,53 @@ function toolHead(tool) {
 }
 
 function toolView(id) {
-  const tool = toolById(id); if (!tool) return lostView(); if (tool.link) return linkView(tool);
+  const tool = toolById(id); if (!tool) return lostView(); if (tool.link) return tool.link === 'code' ? codeView(tool) : linkView(tool);
   const m = meta(tool), values = defaults(tool), head = toolHead(tool); delete presets[id];
   const bench = makeBench({ tool, title: tool.name, family: tool.category, accept: () => tool.accept, mode: tool.mode, work: m.work ?? null, options: shownOptions(tool), values, steps: () => [{ toolId: id, options: { ...values } }], label: (xs) => runLabel(tool, xs)});
   return [h('div', { class: 'wrap', 'data-family': tool.category }, head, bench.root)];
+}
+// Files that a page made, ready to save or use in another tool.
+function showFiles(out, files, missed = 0) {
+  out.replaceChildren(h('h2', { tabindex: '-1' }, files.length === 1 ? `${files[0].name} is ready.` : `${files.length} files are ready.`), h('p', { class: 'muted' }, `${size(files.reduce((n, f) => n + f.size, 0))}${missed ? `. ${missed} could not be fetched.` : ''}`),
+    h('div', { class: 'row' }, h('button', { class: 'btn main big', type: 'button', onclick: () => files.length === 1 ? download(files[0].name, files[0]) : downloadZip(files.map((f) => ({ name: f.name, bytes: f })), 'Damn Good Toolkit.zip') }, icon('download'), files.length === 1 ? t('download') : t('zip')), btn(t('next'), null, () => { held = files.map(wrapFile); location.hash = '#/'; }, 'big')));
+  out.querySelector('h2').focus({ preventScroll: true });
+}
+
+const SAMPLE = `<style>
+  body { margin: 0; height: 100vh; display: grid; place-items: center; background: #ffe45c; font: 800 72px system-ui }
+  h1 { animation: hop 1s ease-in-out infinite alternate }
+  @keyframes hop { to { transform: translateY(-60px) rotate(-4deg) } }
+</style>
+<h1>Hello!</h1>`;
+// Code in, pictures out. The code runs in a frame of its own that cannot reach this page or the internet.
+function codeView(tool) {
+  const values = defaults(tool), out = h('div', { class: 'linkout' }), stage = h('div', { class: 'stage' }), f = h('input', { type: 'file', hidden: true, accept: '.html,.htm', onchange: () => take([...f.files]) }); delete presets[tool.id];
+  const code = h('textarea', { class: 'inp code', 'aria-label': 'HTML code', spellcheck: 'false', autocapitalize: 'off' }); code.value = SAMPLE;
+  const go = h('button', { class: 'btn main big', type: 'button' }, 'Make it'), stop = h('button', { class: 'btn big', type: 'button', hidden: true, onclick: () => ctrl.abort() }, t('cancel')), bar = h('progress', { class: 'barline', 'aria-label': 'Progress', hidden: true });
+  let ctrl, timer, view = 0, shown;
+  const fit = () => { stage.style.height = `${values.height * stage.clientWidth / values.width}px`; const el = stage.querySelector('iframe'); if (el) el.style.transform = `scale(${stage.clientWidth / values.width})`; };
+  const preview = async () => { const mine = ++view; shown?.close(); shown = null; stage.replaceChildren(); fit(); const waiting = openHtml(code.value, { width: values.width, height: values.height, live: true }, stage); fit(); try { const it = await waiting; if (mine === view) shown = it; else it.close(); } catch { /* the button explains it */ } };
+  const soon = () => { clearTimeout(timer); timer = setTimeout(preview, 400); };
+  const take = async (files) => { const file = files.find((x) => /html?$/.test(extOf(x.name))); if (!file) return toast('Choose an HTML file, or paste the code.'); code.value = await file.text(); preview(); };
+  const form = buildOptions(tool.options, values, (k) => { if (k === 'width' || k === 'height') soon(); }, WHEN[tool.id]);
+  go.addEventListener('click', async () => {
+    if (!code.value.trim()) return code.focus();
+    ctrl = new AbortController(); const { signal } = ctrl; go.disabled = true; stop.hidden = bar.hidden = false; bar.value = 0; out.replaceChildren();
+    try {
+      const { name, frames } = await renderHtml(code.value, values, { signal, progress: (x) => { bar.value = x; } });
+      if (values.as === 'image') return showFiles(out, frames);
+      bar.removeAttribute('value');
+      const [id, options, ext] = { pdf: ['images-to-pdf', {}, 'pdf'], gif: ['gif-maker', { delay: Math.max(20, Math.round(1000 / values.fps)), width: values.width }, 'gif'], video: ['images-to-video', { seconds: 1 / values.fps, format: values.video }, values.video] }[values.as];
+      const [r] = await run(id, frames, options, { signal }); if (r.error) throw Object.assign(new Error(r.error), { name: 'UserError' });
+      showFiles(out, [new File([r.output[0].bytes], `${name}.${ext}`, { type: TYPES[ext] ?? '' })]);
+    } catch (e) { if (!signal.aborted) out.replaceChildren(h('div', { class: 'note', role: 'alert' }, icon('alert'), h('div', {}, e.name === 'UserError' ? e.message : 'Something went wrong with this code.'))); }
+    finally { go.disabled = false; stop.hidden = bar.hidden = true; }
+  });
+  code.addEventListener('input', soon); addEventListener('resize', fit); takeFiles = take;
+  leave.push(() => { clearTimeout(timer); view++; shown?.close(); ctrl?.abort(); removeEventListener('resize', fit); }); requestAnimationFrame(preview);
+  return [h('div', { class: 'wrap', 'data-family': tool.category }, toolHead(tool), h('div', { class: 'codebench' },
+    h('div', {}, h('div', { class: 'toolbar' }, btn('Open an HTML file', 'folder', () => f.click()), f), code, stage, h('p', { class: 'muted' }, 'The code runs without internet, so pictures, fonts and scripts from other websites are left out. Put them inside the code instead. PDF pages are pictures, so their text cannot be selected.')),
+    h('div', { class: 'codeside' }, form.el, h('div', { class: 'row' }, go, stop), bar, out)))];
 }
 // Tools that start from a link. Our server opens it, because browsers may not read other sites.
 function linkView(tool) {
@@ -1087,11 +1132,7 @@ function linkView(tool) {
     ctrl?.abort(); const mine = ctrl = new AbortController(); go.disabled = true;
     try { await work(mine.signal); } catch (e) { if (!mine.signal.aborted) out.replaceChildren(h('div', { class: 'note', role: 'alert' }, icon('alert'), h('div', {}, e.name === 'UserError' ? e.message : 'Something went wrong with that link.'))); } finally { if (mine === ctrl) go.disabled = false; }
   };
-  const got = (files, missed = 0) => {
-    out.replaceChildren(h('h2', { tabindex: '-1' }, files.length === 1 ? `${files[0].name} is ready.` : `${files.length} files are ready.`), h('p', { class: 'muted' }, `${size(files.reduce((n, f) => n + f.size, 0))}${missed ? `. ${missed} could not be fetched.` : ''}`),
-      h('div', { class: 'row' }, h('button', { class: 'btn main big', type: 'button', onclick: () => files.length === 1 ? download(files[0].name, files[0]) : downloadZip(files.map((f) => ({ name: f.name, bytes: f })), 'Damn Good Toolkit.zip') }, icon('download'), files.length === 1 ? t('download') : t('zip')), btn(t('next'), null, () => { held = files.map(wrapFile); location.hash = '#/'; }, 'big')));
-    out.querySelector('h2').focus({ preventScroll: true });
-  };
+  const got = (files, missed) => showFiles(out, files, missed);
   const list = (media) => {
     const picked = new Set(media), get = h('button', { class: 'btn main big', type: 'button', onclick: () => attempt(async (signal) => {
       const all = [...picked], files = [];
@@ -1126,14 +1167,34 @@ function workflowView() {
   list.addEventListener('input', () => bench?.paintRun()); drawSaved(); load(STARTERS[0].steps); return [wrapEl];
 }
 
+let installEvent; addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; });
+const installApp = async () => {
+  if (installEvent) { installEvent.prompt(); installEvent = null; return; }
+  dialog('Install as an app', h('p', {}, matchMedia('(display-mode: standalone)').matches ? 'You are already using the installed app.' : /iPhone|iPad/.test(navigator.userAgent) ? 'Press Share in Safari, then "Add to Home Screen".' : 'Open the menu of your browser and choose "Install" or "Add to home screen". Some browsers cannot install apps.'), [{ label: 'OK', main: true }]);
+};
+// Saves every tool on the device. The big part is optional, because people may pay for their data.
+function offlineRow() {
+  const note = h('span', { class: 'muted' }), row = h('div', { class: 'setrow row' }); let ctrl;
+  const text = async () => { try { const mb = Math.round(Object.values(await appFiles()).reduce((a, b) => a + b, 0) / 1e6); return `Tools you have used already work without internet. This saves the rest, about ${mb} MB. AI helpers are saved the first time you use them.`; } catch { return 'Connect to the internet to save the tools.'; } };
+  const draw = async () => {
+    const on = store.get('offline', false); row.replaceChildren(h('div', { style: 'flex:1 1 280px' }, h('h3', {}, 'Use without internet'), note),
+      on ? btn('Remove saved tools', 'trash', async () => { store.set('offline', false); await caches.delete('app'); draw(); toast('Saved tools removed'); }) : btn('Save all tools', 'download', async (e) => {
+        const b = e.currentTarget; b.disabled = true; ctrl = new AbortController();
+        try { await save(true, (x) => { note.textContent = `Saving: ${Math.round(x * 100)}%`; }, ctrl.signal); store.set('offline', true); navigator.storage?.persist?.(); toast('Every tool that runs on your device is saved'); } catch { if (!ctrl.signal.aborted) toast('The tools could not all be saved. Check your connection and free space.'); }
+        draw();
+      }));
+    note.textContent = on ? 'Every tool that runs on your device is saved. Those that use our server still need internet.' : await text();
+  };
+  leave.push(() => ctrl?.abort()); if (window.caches) draw(); return window.caches ? row : null;
+}
 function settingsView() {
   const v = { theme: settings.theme, language: settings.language, quality: settings.quality || 80 };
   const form = buildOptions([{ key: 'theme', label: 'Paper', type: 'select', default: 'system', choices: [{ value: 'system', label: 'Match device' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }] }, { key: 'language', label: 'Language', type: 'select', default: 'en', choices: [{ value: 'en', label: 'English' }, { value: 'hi', label: 'हिन्दी' }, { value: 'gu', label: 'ગુજરાતી' }] }, { key: 'quality', label: 'Usual quality for photos, video and audio', type: 'number', default: 80, min: 1, max: 100 }], v, (k, val) => { settings[k] = val; store.set('settings', settings); if (k === 'theme') setTheme(true); if (k === 'language') { chrome(); render(); } });
-  return [h('div', { class: 'wrap' }, h('div', { class: 'prose' }, h('h1', { tabindex: '-1' }, t('settings')), h('div', { class: 'setrow' }, form.el), h('div', { class: 'setrow row' }, h('div', { style: 'flex:1 1 280px' }, h('h3', {}, 'Saved data'), h('span', { class: 'muted' }, 'Favourites, recent tools, workflows and these settings. Your files are never saved.')), btn('Clear saved data', 'trash', () => dialog('Clear saved data?', h('p', {}, 'This removes your favourites, recent tools, saved workflows and settings from this device. It cannot be undone.'), [{ label: 'Keep it', safe: true }, { label: 'Clear saved data', main: true, fn: () => { store.clear(); Object.assign(settings, { theme: 'system', language: 'en', quality: 0 }); setTheme(); chrome(); render(); toast('Saved data cleared'); } }])))))];
+  return [h('div', { class: 'wrap' }, h('div', { class: 'prose' }, h('h1', { tabindex: '-1' }, t('settings')), h('div', { class: 'setrow' }, form.el), offlineRow(), h('div', { class: 'setrow row' }, h('div', { style: 'flex:1 1 280px' }, h('h3', {}, 'Install as an app'), h('span', { class: 'muted' }, 'Opens from your home screen, in a window of its own.')), btn('Install app', 'device', installApp)), h('div', { class: 'setrow row' }, h('div', { style: 'flex:1 1 280px' }, h('h3', {}, 'Saved data'), h('span', { class: 'muted' }, 'Favourites, recent tools, workflows and these settings. Your files are never saved.')), btn('Clear saved data', 'trash', () => dialog('Clear saved data?', h('p', {}, 'This removes your favourites, recent tools, saved workflows and settings from this device. It cannot be undone.'), [{ label: 'Keep it', safe: true }, { label: 'Clear saved data', main: true, fn: () => { store.clear(); Object.assign(settings, { theme: 'system', language: 'en', quality: 0 }); setTheme(); chrome(); render(); toast('Saved data cleared'); } }])))))];
 }
 function aboutView() {
   const P = (...x) => h('p', {}, x);
-  return [h('div', { class: 'wrap' }, h('article', { class: 'prose' }, h('h1', { tabindex: '-1' }, 'About and privacy'), P('Damn Good Toolkit is a free set of tools for photos, SVGs, PDFs, video and audio. No account, no watermark on your results, no waiting line.'), h('h2', {}, 'Where your files go'), P('Nowhere, except for the tools listed below. Your browser opens your files and does the work on your own device. We cannot see them, and there is no copy to delete.'), h('h2', {}, 'The tools that use our server'), P(`${TOOLS.filter((x) => x.server).map((x) => x.name).join(', ')}. Each one says so before you start. An uploaded file is converted and deleted. A link is opened by our server and its content is passed on to you.`), h('h2', {}, 'The tools that download a helper'), P(`${TOOLS.filter((x) => x.download).map((x) => `${x.name} (${x.download} MB)`).join(', ')}. The helper downloads once, the first time you use the tool. ${TOOLS.filter((x) => meta(x).helper).map((x) => x.name).join(' and ')} download word lists from cdn.jsdelivr.net. Your file still stays with you.`), h('h2', {}, 'What we keep on your device'), P('Your favourites, recent tools, workflows and settings. Clear them any time in Settings.'), h('h2', {}, 'Limits'), P('There is no limit on the number of files. Very large files are limited by the memory in your device, and we warn you before a big job starts.')))];
+  return [h('div', { class: 'wrap' }, h('article', { class: 'prose' }, h('h1', { tabindex: '-1' }, 'About and privacy'), P('Damn Good Toolkit is a free set of tools for photos, SVGs, PDFs, video and audio. No account, no watermark on your results, no waiting line.'), h('h2', {}, 'Where your files go'), P('Nowhere, except for the tools listed below. Your browser opens your files and does the work on your own device. We cannot see them, and there is no copy to delete.'), h('h2', {}, 'The tools that use our server'), P(`${TOOLS.filter((x) => x.server).map((x) => x.name).join(', ')}. Each one says so before you start. An uploaded file is converted and deleted. A link is opened by our server and its content is passed on to you.`), h('h2', {}, 'The tools that download a helper'), P(`${TOOLS.filter((x) => x.download).map((x) => `${x.name} (${x.download} MB)`).join(', ')}. The helper downloads once, the first time you use the tool. ${TOOLS.filter((x) => meta(x).helper).map((x) => x.name).join(' and ')} download word lists from cdn.jsdelivr.net. Your file still stays with you.`), h('h2', {}, 'What we keep on your device'), P('Your favourites, recent tools, workflows and settings, and the app itself so that it opens without internet. Clear them any time in Settings.'), h('h2', {}, 'Limits'), P('There is no limit on the number of files. Very large files are limited by the memory in your device, and we warn you before a big job starts.'), h('h2', {}, 'Built with'), P('Open-source software, fonts and AI models. ', h('a', { href: '/licences.txt', target: '_blank' }, 'See their licences'), '.')))];
 }
 function lostView() { const m = marker('image', 'search'); m.style.cssText = 'width:150px;height:150px'; m.dataset.family = 'image'; return [h('div', { class: 'wrap' }, h('div', { class: 'lost' }, m, h('h1', { tabindex: '-1' }, 'Nothing on this shelf.'), h('p', { style: 'font-size:1.125rem' }, 'That page does not exist, or it moved. Search for the tool you need.'), h('div', { class: 'row' }, btn(t('search'), 'search', openFinder, 'main big'), h('a', { class: 'btn big', href: '#/' }, 'See all tools'))))]; }
 
@@ -1188,3 +1249,4 @@ addEventListener('beforeunload', (e) => { if (main.querySelector('.meter')) e.pr
 $('#sprite').append(...Object.entries(ICONS).map(([k, d]) => s('symbol', { id: `i-${k}`, viewBox: '0 0 24 24' }, s('path', { d }))), ...Object.entries(SHAPES).map(([k, [d]]) => s('symbol', { id: `s-${k}`, viewBox: '0 0 48 48', overflow: 'visible' }, s('path', { d }))));
 $('.skip').addEventListener('click', (e) => { e.preventDefault(); main.querySelector('h1').focus(); });
 setTheme(); chrome(); if (!navigator.onLine) netBar(false); route();
+startOffline(store.get('offline', false)).catch(() => {}); // the app works the same without it

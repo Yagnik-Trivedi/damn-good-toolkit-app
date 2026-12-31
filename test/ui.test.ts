@@ -3,6 +3,7 @@ import { toolInfo } from '../src/engine/registry'
 import { runTool } from '../src/engine/run'
 import type { FileData } from '../src/engine/types'
 import { catalog, META, WHEN } from '../src/ui/catalog'
+import { pageBreaks } from '../src/ui/html'
 import { type ItemMark, type Marks, type PageMark, plan } from '../src/ui/plan'
 import { paint, png } from './helpers'
 import { makePdf, open, pageWidths, textOf } from './pdfHelpers'
@@ -23,6 +24,13 @@ it('knows every tool, and every option it hides or links', () => {
   const keys = (id: string) => tools.find((t) => t.id === id)!.options.map((o) => o.key)
   for (const [id, m] of Object.entries(META)) expect(keys(id)).toEqual(expect.arrayContaining(m.hide ?? []))
   for (const [id, w] of Object.entries(WHEN)) expect(keys(id)).toEqual(expect.arrayContaining([...Object.keys(w), ...Object.values(w).map(([k]) => k)]))
+})
+
+it('breaks a tall page between lines, and always gets to the end', () => {
+  expect(pageBreaks(250, 100, [])).toEqual([0, 100, 200, 250])
+  expect(pageBreaks(250, 100, [[90, 110], [80, 95]])).toEqual([0, 80, 180, 250]) // both lines move to the next page
+  expect(pageBreaks(250, 100, [[0, 250]])).toEqual([0, 100, 200, 250]) // taller than a page
+  expect(pageBreaks(100, 100, [])).toEqual([0, 100])
 })
 
 it('mixes, turns, removes and adds pages across files', async () => {

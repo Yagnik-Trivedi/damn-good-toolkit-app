@@ -2,11 +2,7 @@
 
 Everything here is meant for version 1. Tool code lives in `src/engine/tools`.
 
-## Still to build
-
-**PDF:** form answers in Hindi and Gujarati, copyable text in those scripts
-
-**App:** HTML code to image/PDF/GIF/video, offline use and install, hosting
+Everything planned is built. What is left is in `docs/NEXT.md`.
 
 ## Decided against
 
@@ -14,6 +10,7 @@ Everything here is meant for version 1. Tool code lives in `src/engine/tools`.
 
 ## Known limits
 
+- HTML code runs without internet, so anything from other websites is left out. Its PDFs are pictures of the page. Videos, frames and custom elements inside the code are not drawn. Code that never stops can freeze the tab.
 - The eraser blends surrounding colours. It is good on text and plain backgrounds, and soft on detailed ones.
 - "Save from a link" needs the server in `server/`, does not run page scripts, and stops at 500 MB per file.
 
@@ -27,6 +24,5 @@ Everything here is meant for version 1. Tool code lives in `src/engine/tools`.
 
 - Choose a licence
 - Check that the email in the commit history is one that can be public
-- List third-party licences in the app
 - Add terms of use and a contact address for copyright complaints
 - Use the host's rate limiting for `/api`

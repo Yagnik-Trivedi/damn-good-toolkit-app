@@ -8,7 +8,7 @@ import { createGzip } from 'node:zlib'
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json',
-  '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2',
+  '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8',
 }
 const SMALLER = new Set(['.html', '.js', '.mjs', '.css', '.json', '.webmanifest', '.wasm', '.svg'])
 
@@ -24,6 +24,9 @@ export const APP_HEADERS = {
     "connect-src 'self' blob: data: https://cdn.jsdelivr.net", "object-src 'none'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
   ].join('; '),
 }
+
+/** For pasted HTML code. The page has the rest of its policy inside. This part makes it a stranger even if opened directly. */
+const SANDBOX_POLICY = "sandbox allow-scripts; frame-ancestors 'self'"
 
 /** Sends a file from root. Returns false if there is none. */
 export async function sendFile(root: string, path: string, req: IncomingMessage, res: ServerResponse): Promise<boolean> {
@@ -41,9 +44,10 @@ export async function sendFile(root: string, path: string, req: IncomingMessage,
   const ext = extname(file)
   const gzip = SMALLER.has(ext) && /\bgzip\b/.test(String(req.headers['accept-encoding']))
   // Vite puts a fingerprint in these names, so their content never changes.
-  const forever = /^\/(assets|models)\//.test(path)
+  const forever = /^\/(assets|models)\//.test(path) || (path === '/sandbox.html' && req.url!.includes('?v='))
   res.writeHead(200, {
     ...APP_HEADERS,
+    ...(path === '/sandbox.html' && { 'content-security-policy': SANDBOX_POLICY }),
     'content-type': TYPES[ext] ?? 'application/octet-stream',
     'cache-control': forever ? 'public, max-age=31536000, immutable' : 'no-cache',
     vary: 'accept-encoding',

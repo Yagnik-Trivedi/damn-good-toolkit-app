@@ -280,6 +280,11 @@ input[type="range"]:active::-webkit-slider-thumb { box-shadow: 0 1px 0 var(--lin
 .linkform { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-3); max-width: 760px; margin-bottom: var(--s-3); } .linkform .inp { min-height: 56px; font-size: var(--f-l); }
 .linkout { display: grid; gap: var(--s-4); justify-items: start; max-width: 760px; margin-top: var(--s-5); } .medialist { width: 100%; max-height: 50dvh; overflow: auto; border: var(--lw) solid var(--line); background: var(--sheet); padding: 0 var(--s-4); } .medialist .switch { padding-block: 6px; border-bottom: 1px solid var(--rule); } .medialist span { min-width: 0; overflow-wrap: anywhere; } .medialist small { display: block; font-weight: 450; color: var(--ink-2); }
 
+/* HTML code */
+.codebench { display: grid; grid-template-columns: minmax(0, 1fr) 384px; gap: var(--s-6); align-items: start; } .codebench > * { display: grid; gap: var(--s-4); min-width: 0; }
+.code { min-height: 260px; padding: 12px; resize: vertical; font: 450 14px/1.5 ui-monospace, Consolas, monospace; tab-size: 2; } .stage { position: relative; overflow: hidden; border: var(--lw) solid var(--line); background: #fff; } .stage iframe { transform-origin: 0 0; display: block; }
+.offstage { position: fixed; inset: 0; overflow: hidden; opacity: 0; pointer-events: none; z-index: -1; } @media (max-width: 860px) { .codebench { grid-template-columns: minmax(0, 1fr); } }
+
 /* DIALOGS ------------------------------------------------------------------------------------------ */
 dialog { border: var(--lw) solid var(--line); padding: 0; color: var(--ink); background: var(--sheet); border-radius: var(--r-3); box-shadow: 6px 8px 0 var(--shade); width: min(520px, calc(100vw - 32px)); max-height: min(720px, calc(100dvh - 32px)); }
 dialog:modal { overscroll-behavior: contain; } dialog::backdrop { background: var(--scrim); overflow: hidden; overscroll-behavior: contain; }

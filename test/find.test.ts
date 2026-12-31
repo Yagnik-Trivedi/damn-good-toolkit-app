@@ -111,6 +111,9 @@ const ASKED: Record<string, string> = {
   'make 9 photos into a collage': 'collage',
   'photo must be exactly 600x600 pixels': 'resize',
   'change title of a pdf': 'pdf-details',
+  'turn my html code into a video': 'from-html',
+  'html to png': 'from-html',
+  'css animation to gif': 'from-html',
   'black and white pdf to save ink': 'grayscale-pdf',
 }
 
@@ -129,6 +132,14 @@ it('fills in what the description says', () => {
   expect(top('resize photo to 50%').values).toEqual({ by: 'percent', percent: 50 })
   expect(top('speed up a video 4x').values).toEqual({ speed: 4 })
   expect(top('resize photo to 900%').values).toBeUndefined() // more than the tool allows
+})
+
+it('understands common Hindi and Gujarati words', () => {
+  const asked = {
+    'फोटो छोटा करें': 'compress', 'वीडियो को छोटा करो': 'compress-video', 'फोटो को pdf में बदलें': 'images-to-pdf', 'pdf जोड़ें': 'merge-pdf', 'pdf में पासवर्ड': 'protect-pdf', 'बैकग्राउंड हटाएं': 'remove-background',
+    'ફોટો નાનો કરો': 'compress', 'વીડિયો નાનો કરો': 'compress-video', 'ફોટાને pdf માં બદલો': 'images-to-pdf', 'pdf જોડો': 'merge-pdf', 'બેકગ્રાઉન્ડ કાઢો': 'remove-background', 'ગીત કાપો': 'trim-audio', 'pdf સહી': 'sign-pdf',
+  }
+  expect(Object.keys(asked).filter((q) => !find(q, tools).slice(0, 3).some((x) => x.tool.id === asked[q as keyof typeof asked]))).toEqual([])
 })
 
 it('uses the files already added, and finds nothing in nonsense', () => {

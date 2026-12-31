@@ -162,3 +162,12 @@ it('the converter can only reach public websites', async () => {
   expect(await tunnel(strict, 'localhost:443')).toBe('closed')
   for (const s of [site, proxy, open_]) s.close()
 })
+
+it('serves the page for pasted code as a stranger, and everything else with the full policy', async () => {
+  const app = createApp({ root: 'public' }).listen(0, '127.0.0.1')
+  await new Promise((r) => app.once('listening', r))
+  const policy = async (path: string) => (await fetch(`http://127.0.0.1:${(app.address() as AddressInfo).port}${path}`)).headers.get('content-security-policy')
+  for (const path of ['/sandbox.html', '/sandbox.html?v=1']) expect(await policy(path)).toBe("sandbox allow-scripts; frame-ancestors 'self'")
+  for (const path of ['/icon.svg', '/%73andbox.html', '//sandbox.html']) expect((await policy(path)) ?? "script-src 'self'").toContain("script-src 'self'")
+  app.close()
+})

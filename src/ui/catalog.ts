@@ -4,8 +4,8 @@ import type { OptionDef, ToolInfo } from '../engine/types'
 export interface UiTool extends ToolInfo {
   /** The engine tool that does the work, when it is not the one with this id. */
   engine?: string
-  /** Has a page of its own, because it starts from a link instead of files. */
-  link?: 'page' | 'media'
+  /** Has a page of its own, because it starts from a link or code instead of files. */
+  link?: 'page' | 'media' | 'code'
 }
 
 export interface Meta {
@@ -67,6 +67,7 @@ export const META: Record<string, Meta> = {
   'palette': { group: 'Handy', icon: 'swatches', run: 'Find colours in {n}', find: 'hex colour picker color' },
   'find-duplicates': { group: 'Handy', icon: 'copies', run: 'Check {n} for copies', find: 'same twice clean' },
   'rename': { group: 'Handy', icon: 'rename', run: 'Rename {n}', find: 'number batch names' },
+  'from-html': { group: 'Handy', icon: 'code', find: 'html css code to png jpg pdf gif video mp4 screenshot animation developer' },
   'save-link': { group: 'Handy', icon: 'globe', find: 'download url website link video photo' },
   'image-to-text': { group: 'Handy', icon: 'ocr', run: 'Read text in {n}', helper: 'the word list for your language', find: 'ocr copy text scan read words' },
   'svg-to-image': { group: 'Convert', icon: 'vector', top: 1, run: 'Convert {n}', find: 'svg to png jpg webp export' },
@@ -156,8 +157,9 @@ export const META: Record<string, Meta> = {
   'song-details': { group: 'Extra', icon: 'rename', run: 'Update {n}', find: 'id3 tags title artist album cover metadata' },
 }
 
-/** Options that only matter when another option has a certain value: [other option, value]. */
-export const WHEN: Record<string, Record<string, [string, unknown]>> = {
+/** Options that only matter when another option has a certain value: [other option, value, or value]. */
+export const WHEN: Record<string, Record<string, [string, ...unknown[]]>> = {
+  'from-html': { format: ['as', 'image'], video: ['as', 'video'], whole: ['as', 'image', 'pdf'], scale: ['as', 'image', 'pdf'], wait: ['as', 'image', 'pdf'], seconds: ['as', 'gif', 'video'], fps: ['as', 'gif', 'video'] },
   resize: { longest: ['by', 'longest'], percent: ['by', 'percent'], width: ['by', 'exact'], height: ['by', 'exact'] },
   'remove-background': { color: ['background', 'color'] },
   'erase-mark': { color: ['only', 'color'], tolerance: ['only', 'color'] },
@@ -173,6 +175,18 @@ export function catalog(engine: ToolInfo[]): UiTool[] {
   const tools: UiTool[] = [
     ...engine,
     { ...audio, id: 'record-voice', engine: 'convert-audio', name: 'Record voice', description: 'Record with your microphone and save the file.' },
+    { id: 'from-html', link: 'code', name: 'HTML to image, PDF, GIF or video', description: 'Paste HTML code and save how it looks, or how it moves.', category: 'image', accept: [], mode: 'each', options: [
+      { key: 'as', label: 'Make', type: 'select', default: 'image', choices: [{ value: 'image', label: 'Image' }, { value: 'pdf', label: 'PDF' }, { value: 'gif', label: 'GIF' }, { value: 'video', label: 'Video' }] },
+      { key: 'format', label: 'Save as', type: 'select', default: 'png', choices: ['png', 'jpg', 'webp'].map((f) => ({ value: f, label: f.toUpperCase() })) },
+      { key: 'video', label: 'Save as', type: 'select', default: 'mp4', choices: ['mp4', 'webm'].map((f) => ({ value: f, label: f.toUpperCase() })) },
+      { key: 'width', label: 'Screen width', type: 'number', default: 1280, min: 16, max: 1920, unit: 'px' },
+      { key: 'height', label: 'Screen height', type: 'number', default: 720, min: 16, max: 1920, unit: 'px' },
+      { key: 'whole', label: 'Whole page, not only the first screen', type: 'boolean', default: true },
+      { key: 'scale', label: 'Sharpness', type: 'number', default: 2, min: 1, max: 4, step: 0.5, unit: 'x' },
+      { key: 'wait', label: 'Let it play first', type: 'number', default: 1, min: 0, max: 30, step: 0.1, unit: 's' },
+      { key: 'seconds', label: 'Length', type: 'number', default: 3, min: 0.1, max: 60, step: 0.1, unit: 's' },
+      { key: 'fps', label: 'Pictures per second', type: 'number', default: 15, min: 1, max: 25 },
+    ] },
     { id: 'save-link', link: 'media', server: true, name: 'Save from a link', description: 'Get the photos, videos, sounds and PDFs that a web page shares openly.', category: 'image', accept: [], mode: 'each', options: [] },
     { id: 'web-to-pdf', link: 'page', server: true, name: 'Web page to PDF', description: 'Paste a link and save the page as a PDF.', category: 'pdf', accept: [], mode: 'each', options: [] },
   ]

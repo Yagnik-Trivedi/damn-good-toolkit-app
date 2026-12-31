@@ -22,11 +22,21 @@ const SAME = lookup({
   sideways: 'tilted', blurry: 'unclear pixelated lowres', quiet: 'low', extract: 'pull grab', sound: 'noise', location: 'gps geotag', signature: 'autograph',
   colour: 'color colors coloured', people: 'person', hide: 'conceal', words: 'word' })
 
+/** Hindi and Gujarati. ponytail: a short list of common words, to be checked and extended by a fluent speaker */
+const INDIC = lookup({
+  photo: 'फोटो फ़ोटो तस्वीर तस्वीरें चित्र ફોટો ફોટા તસવીર ચિત્ર', video: 'वीडियो विडियो વીડિયો વિડિયો', song: 'गाना गाने ગીત ગીતો', audio: 'ऑडियो ઑડિયો ઓડિયો', pdf: 'पीडीएफ પીડીએફ', word: 'वर्ड વર્ડ',
+  smaller: 'छोटा छोटी छोटे कम નાનું નાની નાનો નાના ઓછું ઘટાડો', bigger: 'बड़ा बड़ी बड़े મોટું મોટી મોટો', join: 'जोड़ना जोड़ें जोड़ो जोड़ જોડો જોડવું જોડવા ભેગા', delete: 'हटाना हटाएं हटाएँ हटाओ દૂર કાઢો કાઢવું કાઢી હટાવો',
+  cut: 'काटना काटें काटो કાપો કાપવું', split: 'अलग बांटना અલગ', background: 'बैकग्राउंड पृष्ठभूमि બેકગ્રાઉન્ડ', password: 'पासवर्ड પાસવર્ડ', sign: 'हस्ताक्षर साइन સહી', page: 'पेज पन्ना पन्ने પેજ પાનું પાના પાનાં',
+  convert: 'बदलना बदलें बदलो બદલો બદલવું', rotate: 'घुमाना घुमाएं घुमाएँ घुमाओ ફેરવો ફેરવવું', sound: 'आवाज़ आवाज અવાજ', text: 'टेक्स्ट ટેક્સ્ટ લખાણ', louder: 'तेज़ तेज મોટેથી', colour: 'रंग રંગ', blur: 'धुंधला ઝાંખું', record: 'रिकॉर्ड રેકોર્ડ',
+  '': 'को का की के में से है करना करें करो कर मेरा मेरी मेरे एक और ને ના ની નું નો માં થી છે કરો કરવું કરવી મારો મારી મારું એક અને' })
+/** Before its verb, these languages put the format wanted: "फोटो को pdf में बदलें". */
+const toEnglish = (q: string) => (/बदल|બદલ/.test(q) ? q.replace(/([\p{L}\p{M}\p{N}]+)\s+(?:में|માં)(?=\s|$)/gu, ' to $1 ') : q).replace(/[\p{L}\p{M}]+/gu, (w) => INDIC[w] ?? w)
+
 /** Words that say what kind of file it is. */
 const KIND = lookup({
   image: 'image images photo photos pic pics picture pictures selfie screenshot screenshots jpg jpeg jpegs jpgs png pngs webp avif heic heif bmp tiff ico',
   svg: 'svg svgs vector', pdf: 'pdf pdfs', gif: 'gif gifs', video: 'video videos vedio movie clip clips mp4 mov webm mkv reel film', text: 'text txt words',
-  audio: 'audio song songs music mp3 wav m4a ogg flac aac recording recordings podcast voice', office: 'word doc docx excel xls xlsx powerpoint ppt pptx slides spreadsheet presentation',
+  html: 'html htm css', audio: 'audio song songs music mp3 wav m4a ogg flac aac recording recordings podcast voice', office: 'word doc docx excel xls xlsx powerpoint ppt pptx slides spreadsheet presentation',
   web: 'website webpage url link site' })
 
 /** From one kind to another. */
@@ -34,6 +44,7 @@ const PATHS: Record<string, string> = {
   'image>pdf': 'images-to-pdf', 'office>pdf': 'office-to-pdf', 'web>pdf': 'web-to-pdf', 'text>pdf': 'text-to-pdf', 'pdf>image': 'pdf-to-images', 'pdf>office': 'pdf-to-word', 'pdf>text': 'pdf-to-text',
   'image>image': 'convert', 'svg>image': 'svg-to-image', 'video>image': 'video-frames', 'gif>image': 'gif-frames', 'image>svg': 'image-to-svg', 'image>text': 'image-to-text',
   'image>gif': 'gif-maker', 'video>gif': 'video-to-gif', 'gif>video': 'gif-to-video', 'image>video': 'images-to-video', 'video>video': 'convert-video', 'audio>audio': 'convert-audio', 'video>audio': 'extract-audio',
+  'html>image': 'from-html', 'html>pdf': 'from-html', 'html>gif': 'from-html', 'html>video': 'from-html',
 }
 
 const stem = (w: string) => {
@@ -78,7 +89,8 @@ function understood(tool: UiTool, q: string, format?: string): Pick<Hit, 'label'
     if (o?.type === 'number' ? (value as number) >= o.min && (value as number) <= o.max : o?.type === 'select' && o.choices.some((c) => c.value === value)) { values[key] = value; if (words) said.push(words); return true }
     return false
   }
-  if (format) set('format', format, `to ${format.toUpperCase()}`)
+  if (format && set('as', KIND[format], `to ${format.toUpperCase()}`)) { set('format', format, ''); set('video', format, '') }
+  else if (format) set('format', format, `to ${format.toUpperCase()}`)
   const size = q.match(/(\d+(?:\.\d+)?)\s*(kb|mb)\b/), goal = tool.options.find((o) => o.key === 'target'), unit = goal?.type === 'number' ? goal.unit : undefined
   if (size && (unit === 'KB' || unit === 'MB')) {
     const kb = +size[1] * (size[2] === 'mb' ? 1000 : 1)
@@ -99,7 +111,7 @@ function understood(tool: UiTool, q: string, format?: string): Pick<Hit, 'label'
 
 /** Best match first. `held` are the kinds of the files already added. */
 export function find(query: string, tools: UiTool[], held: string[] = []): Hit[] {
-  const q = query.toLowerCase().trim(), raw = split(q)
+  const q = toEnglish(query.toLowerCase().normalize('NFC')).replace(/\s+/g, ' ').trim(), raw = split(q)
   const ids: string[] = []
   let format: string | undefined
 

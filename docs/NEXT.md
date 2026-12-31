@@ -2,17 +2,23 @@
 
 The engine, the server and the interface work together. `npm run test:ui` uses the built app in Chrome.
 
-## Next, in order
-
-1. **HTML code to image, PDF, GIF and video.** Never run pasted code in our own page: use a sandboxed frame, or the converter container.
-2. **Offline use and install.** The design promised both. Those words were taken out of the interface; put them back when it is true.
-
-The chat helper is the search box: it understands descriptions in English, on the device. Not done: Hindi and Gujarati descriptions, and replies from an AI model (needs a paid key).
+Everything planned for version 1 is built.
 
 ## Before launch
 
-Choose a licence and a host, list third-party licences, add terms and a copyright contact.
+Only the owner can decide these:
+
+- A licence for this project, and a host. `compose.yaml` runs everything.
+- Terms of use, and an address for copyright complaints.
+- Whether the email in the commit history may be public.
+
+`npm run build` lists third-party licences in `dist/licences.txt`, linked from About.
+
+## Could come later
+
+- Replies from an AI model in the search box. Needs a paid key.
+- A fluent speaker should check the Hindi and Gujarati words in `src/ui/find.ts`.
 
 ## Not checked yet
 
-Office files, web page to PDF and saving a real link from the interface (they need the containers or the internet), recording, Gujarati and Hindi text recognition, other browsers, phones, HEIC, very large videos.
+Office files, web page to PDF and saving a real link from the interface (they need the containers or the internet), recording, installing as an app, HTML code in Safari and Firefox, Gujarati and Hindi text recognition, other browsers, phones, HEIC, very large videos.

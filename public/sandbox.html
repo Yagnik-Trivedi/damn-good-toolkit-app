@@ -1,0 +1,133 @@
+<!doctype html>
+<meta charset="utf-8" />
+<!-- Runs code that someone pasted. The app opens this page in a sandboxed frame, so the code cannot reach the app or its data.
+     The policy below also stops it from contacting anyone. It has its own clock, so animations can be stepped picture by picture. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; form-action 'none'; base-uri 'none'" />
+<script>
+{
+  const app = window.parent, RealDate = Date, epoch = Date.now()
+  const later = window.setTimeout.bind(window), nextFrame = window.requestAnimationFrame.bind(window), channel = new MessageChannel()
+  const waiting = [], timers = new Map(), started = new WeakMap()
+  let now = 0, last = 0, frames = []
+  channel.port1.onmessage = () => waiting.shift()()
+  // Lets promises and events that are ready run first.
+  const settle = () => new Promise((done) => { waiting.push(done); channel.port2.postMessage(0) })
+  const call = (f, ...args) => { try { f(...args) } catch (e) { console.error(e) } }
+
+  window.Date = class extends RealDate { constructor(...a) { a.length ? super(...a) : super(epoch + now) } static now() { return epoch + now } }
+  performance.now = () => now
+  const timer = (f, ms, args, every) => { if (typeof f === 'function') timers.set(++last, { at: now + Math.max(+ms || 0, 1), f, args, every }); return last }
+  window.setTimeout = (f, ms, ...args) => timer(f, ms, args)
+  window.setInterval = (f, ms, ...args) => timer(f, ms, args, Math.max(+ms || 0, 4))
+  window.clearTimeout = window.clearInterval = (id) => { timers.delete(id) }
+  window.requestAnimationFrame = (f) => { frames.push({ id: ++last, f }); return last }
+  window.cancelAnimationFrame = (id) => { frames = frames.filter((x) => x.id !== id) }
+  // "Appear when scrolled to" would never happen in a picture of the whole page.
+  window.IntersectionObserver = class {
+    constructor(f) { this.f = f }
+    observe(target) { const r = target.getBoundingClientRect(); window.setTimeout(() => this.f([{ target, isIntersecting: true, intersectionRatio: 1, boundingClientRect: r, intersectionRect: r, rootBounds: null, time: now }], this)) }
+    unobserve() {} disconnect() {} takeRecords() { return [] }
+  }
+  // Without this, 3D drawings are empty by the time we copy them.
+  const getContext = HTMLCanvasElement.prototype.getContext
+  HTMLCanvasElement.prototype.getContext = function (type, options) { return getContext.call(this, type, /webgl/.test(type) ? { ...options, preserveDrawingBuffer: true } : options) }
+
+  const moveAnimations = () => {
+    for (const a of document.getAnimations()) {
+      if (!started.has(a)) { if (a.playState === 'paused') continue; started.set(a, now); a.pause() }
+      const at = now - started.get(a)
+      at >= a.effect.getComputedTiming().endTime ? a.finish() : (a.currentTime = at)
+    }
+    for (const svg of document.querySelectorAll('svg')) if (!svg.ownerSVGElement) { svg.pauseAnimations(); svg.setCurrentTime(now / 1000) }
+  }
+  const step = async (ms) => {
+    const end = now + ms
+    for (let i = 0; i < 10000; i++) {
+      const next = [...timers].filter(([, t]) => t.at <= end).sort((a, b) => a[1].at - b[1].at)[0]
+      if (!next) break
+      const [id, t] = next
+      now = Math.max(now, t.at)
+      t.every ? (t.at += t.every) : timers.delete(id)
+      call(t.f, ...t.args)
+      await settle()
+    }
+    now = end
+    const ready = frames
+    frames = []
+    ready.forEach((x) => call(x.f, now))
+    await settle()
+    moveAnimations()
+  }
+
+  /** The page as text that can be drawn as a picture, with its present look written into it. */
+  const snap = () => {
+    const root = document.documentElement, copy = root.cloneNode(true), rules = []
+    const from = [root, ...root.querySelectorAll('*')], to = [copy, ...copy.querySelectorAll('*')], twin = new Map(from.map((el, i) => [el, to[i]]))
+    document.getAnimations().forEach((a, i) => {
+      const { target, pseudoElement } = a.effect, el = twin.get(target)
+      if (!el) return
+      const look = getComputedStyle(target, pseudoElement), names = new Set(a.effect.getKeyframes().flatMap(Object.keys))
+      for (const skip of ['offset', 'computedOffset', 'easing', 'composite']) names.delete(skip)
+      if (!pseudoElement) return names.forEach((n) => { if (el.style) el.style[n] = look[n] })
+      el.setAttribute(`data-dgt${i}`, '')
+      rules.push(`[data-dgt${i}]${pseudoElement}{${[...names].map((n) => `${n.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}:${look[n]}!important`).join(';')}}`)
+    })
+    from.forEach((el, i) => {
+      const c = to[i]
+      if (el instanceof HTMLCanvasElement) {
+        const img = document.createElement('img'), look = getComputedStyle(el)
+        for (const a of el.attributes) img.setAttribute(a.name, a.value)
+        try { img.src = el.toDataURL() } catch {}
+        Object.assign(img.style, { width: look.width, height: look.height, display: look.display, boxSizing: look.boxSizing })
+        c.replaceWith(img)
+      } else if (el instanceof HTMLInputElement) { c.setAttribute('value', el.value); c.toggleAttribute('checked', el.checked) }
+      else if (el instanceof HTMLTextAreaElement) c.textContent = el.value
+      else if (el instanceof HTMLOptionElement) c.toggleAttribute('selected', el.selected)
+      else if (el instanceof HTMLStyleElement) c.textContent = el.textContent.trim() || [...(el.sheet?.cssRules ?? [])].map((r) => r.cssText).join('\n')
+    })
+    copy.querySelectorAll('script, noscript, link, meta, base, iframe, object, embed, template').forEach((el) => el.remove())
+    for (const el of [copy, ...copy.querySelectorAll('*')]) {
+      for (const a of [...el.attributes]) if (!a.namespaceURI && !/^[a-z_][\w.-]*$/i.test(a.name)) el.removeAttribute(a.name) // "@click" and "x:y" are not allowed in a picture
+      if (el.localName === 'style') el.textContent = el.textContent.replace(/:root\b/g, ':is(:root,html)') // there, the root is the picture itself
+    }
+    rules.push(...document.adoptedStyleSheets.flatMap((s) => [...s.cssRules].map((r) => r.cssText)), '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}')
+    const style = document.createElement('style')
+    style.textContent = rules.join('\n')
+    copy.append(style)
+    const look = getComputedStyle(root), body = getComputedStyle(document.body ?? root), clear = (s) => s.backgroundImage === 'none' && /, 0\)$|^transparent$/.test(s.backgroundColor), paper = clear(look) ? body : look
+    const height = Math.max(root.scrollHeight, document.body?.scrollHeight ?? 0)
+    Object.assign(copy.style, { display: 'flow-root', fontSize: look.fontSize, minHeight: `${height}px`, background: paper.background })
+    // Where text and pictures are, so that pages are not cut through them.
+    const solid = [], range = document.createRange(), walk = document.createTreeWalker(document.body ?? root, NodeFilter.SHOW_TEXT)
+    const keep = (r) => { if (r.height) solid.push([r.top + scrollY, r.bottom + scrollY]) }
+    while (walk.nextNode()) if (walk.currentNode.data.trim()) { range.selectNodeContents(walk.currentNode); [...range.getClientRects()].forEach(keep) }
+    document.querySelectorAll('img, svg, canvas, tr, button, input').forEach((el) => keep(el.getBoundingClientRect()))
+    return { markup: new XMLSerializer().serializeToString(copy).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, ''), height, fontSize: look.fontSize, title: document.title, solid }
+  }
+
+  const open = async ({ html, live }) => {
+    document.open() // also forgets every listener, so ours is added again
+    window.addEventListener('message', listen)
+    const loaded = new Promise((done) => { window.addEventListener('load', done); later(done, 5000) })
+    document.write(html)
+    document.close()
+    await loaded
+    await document.fonts.ready
+    const style = document.createElement('style')
+    style.textContent = 'html{scrollbar-width:none}'
+    document.head.append(style)
+    await step(0)
+    let before
+    const play = async (t) => { await step(Math.min(100, t - (before ?? t))); before = t; nextFrame(play) }
+    if (live) nextFrame(play)
+  }
+  const listen = async ({ source, data }) => {
+    if (source !== app) return
+    try {
+      const result = data.do === 'open' ? await open(data) : data.do === 'step' ? await step(data.ms) : snap()
+      app.postMessage({ id: data.id, result }, '*')
+    } catch (e) { app.postMessage({ id: data.id, error: String(e) }, '*') }
+  }
+  window.addEventListener('message', listen)
+}
+</script>

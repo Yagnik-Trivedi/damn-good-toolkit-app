@@ -51,6 +51,8 @@ const scenarios = {
   timeline: `await tool('images-to-video', await paint(), await paint('b.png')); const v = await finish(); await tool('trim-video', v); const start = await wait(() => $('.times input')); await wait(() => /Keeping 4 s/.test($('.sum').innerText), 'length'); start.value = '0:01'; start.dispatchEvent(new Event('input', { bubbles: true })); await wait(() => /Keeping 3 s/.test($('.sum').innerText)); const cut = await finish(); await tool('split-video', cut); await wait(() => $('.under') && $('.player video')?.duration > 2); const t = $('.track').getBoundingClientRect(); $('.track').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: t.x + t.width / 3, clientY: t.y + 5 })); await click('Cut here'); $('.run .main').click(); await wait(() => /2 files/.test($('main').innerText), 'two parts'); return cut.name`,
   workflow: `location.hash = '#/workflows'; await wait(() => $('.step')); give(await paint(), await paint('b.png')); await wait(() => $('.toolbar')); const z = await finish(); say(z.name.endsWith('.zip') && z.size > 500, z.name); return z.name + ' ' + z.size`,
   describe: `await click('Search'); const i = await wait(() => $('.finder input')); i.value = 'my photo is too big, it must be under 200 kb'; i.dispatchEvent(new Event('input')); const top = $('.finder .tool').innerText; say(top.startsWith('Compress image under 200 KB'), top); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true })); await wait(() => location.hash === '#/tool/compress' && $('.toolhead')); give(await paint()); await wait(() => [...document.querySelectorAll('.fields input[type=number]')].some((n) => n.value === '200'), 'size filled in'); return top.split('\\n')[0]`,
+  html: `location.hash = '#/tool/from-html'; const code = await wait(() => $('.code')); code.value = '<title>Card</title><style>:root{--c:rgb(0,128,0)}body{margin:0;height:200vh;background:var(--c)}i{position:absolute;left:0;top:0;width:100px;height:100px;background:red;animation:m 1s linear forwards}@keyframes m{to{left:600px}}b{position:absolute;left:0;top:300px;width:100px;height:100px;background:blue}</style><i></i><b id=b @click="x"></b><script>setTimeout(()=>{b.style.left="600px"},900);try{parent.document.title="x";b.remove()}catch{}try{localStorage;b.remove()}catch{}fetch("/files.json").then(()=>b.remove(),()=>{})</' + 'script>'; await click('Make it'); await wait(() => /Card.png is ready/.test($('.linkout').innerText), 'picture'); $('.linkout .main').click(); const f = await wait(() => saved.at(-1)), s = await size(f); say(s === '2560x2880', s); const bmp = await createImageBitmap(f), c = new OffscreenCanvas(2560, 2880), g = c.getContext('2d'); g.drawImage(bmp, 0, 0); const at = (x, y) => [...g.getImageData(x, y, 1, 1).data].slice(0, 3).join(); say(at(1300, 100) === '255,0,0' && at(1300, 700) === '0,0,255' && at(100, 100) === '0,128,0' && at(100, 2800) === '0,128,0', 'colours: ' + [at(1300, 100), at(1300, 700), at(100, 100), at(100, 2800)].join(' | ')); return s`,
+  'html to pdf, gif, video': `location.hash = '#/tool/from-html'; await wait(() => $('.code')); const sizes = []; for (const as of ['pdf', 'gif', 'video']) { const old = saved.length; document.querySelector('input[value=' + as + ']').click(); await click('Make it'); await wait(() => /is ready/.test($('.linkout').innerText), as); $('.linkout .main').click(); const f = await wait(() => saved.length > old && saved.at(-1)); sizes.push(f.name + ' ' + f.size); say(f.size > 2000, f.name) } return sizes.join(', ')`,
   theme: `const now = () => document.documentElement.dataset.theme, was = now(); await click(was === 'dark' ? 'Switch to day' : 'Switch to night'); await wait(() => now() !== was); return now()`,
   link: `location.hash = '#/tool/save-link'; const i = await wait(() => $('.linkform input')); i.value = 'http://127.0.0.1/'; $('.linkform').requestSubmit(); return (await wait(() => $('.linkout .note'), 'refusal')).innerText`,
 }
@@ -61,6 +63,12 @@ const home = process.env.SITE ?? `http://127.0.0.1:${app.address().port}/`
 const profile = mkdtempSync(join(tmpdir(), 'dgt-ui-'))
 const chrome = spawn(browser, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--window-size=1280,1000', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', 'about:blank'], { stdio: 'ignore' })
 let failed = 0
+
+/** After the server is gone. */
+const offline = {
+  'save for offline': `location.hash = '#/settings'; await click('Save all tools'); await wait(() => button('Remove saved tools'), 'saved'); await wait(() => navigator.serviceWorker.controller); return (await (await caches.open('app')).keys()).length + ' files'`,
+  'works offline': `say(!(await fetch('/api/find').catch(() => null)), 'the server should be gone'); await tool('compress', await paint()); const f = await finish(); await tool('merge-pdf', pdf(PDF, 'a.pdf'), pdf(PDF, 'b.pdf')); await finish(); location.hash = '#/tool/from-html'; await wait(() => $('.code')); await click('Make it'); await wait(() => /is ready/.test($('.linkout').innerText), 'code'); return f.name`,
+}
 
 async function scenario(port, name, code) {
   const target = await (await fetch(`http://127.0.0.1:${port}/json/new?${encodeURIComponent(home)}`, { method: 'PUT' })).json()
@@ -74,7 +82,7 @@ async function scenario(port, name, code) {
     else if (m.method === 'Runtime.exceptionThrown') problems.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text)
     else if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') problems.push(m.params.args.map((a) => a.description ?? a.value).join(' '))
     // The server's answer to a refused link is expected to be an error.
-    else if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error' && name !== 'link') problems.push(m.params.entry.text)
+    else if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error' && !['link', 'works offline'].includes(name)) problems.push(m.params.entry.text)
   }
   const send = (method, params = {}) => new Promise((resolve) => (waiting.set(++id, resolve), socket.send(JSON.stringify({ id, method, params }))))
   await Promise.all([send('Runtime.enable'), send('Log.enable'), send('Page.enable')])
@@ -99,6 +107,12 @@ try {
   const queue = Object.entries(scenarios).filter(([name]) => !process.argv[2] || name.includes(process.argv[2]))
   // Three tabs at once: each starts several workers of its own.
   await Promise.all([1, 2, 3].map(async () => { for (let s; (s = queue.shift()); ) await scenario(port, ...s).catch((e) => (failed++, console.log(`FAIL ${s[0]} ${e}`))) }))
+  if (!process.env.SITE && (!process.argv[2] || 'offline'.includes(process.argv[2]))) {
+    await scenario(port, 'save for offline', offline['save for offline'])
+    app.closeAllConnections()
+    await new Promise((r) => app.close(r))
+    await scenario(port, 'works offline', offline['works offline'])
+  }
 } finally {
   chrome.kill()
   app.closeAllConnections()
