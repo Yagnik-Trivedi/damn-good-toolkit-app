@@ -53,14 +53,15 @@ Found by running every tool on real files (photos up to 53 megapixels, 100 files
 
 - [x] 25. The first new AI upscaling wiped out fine detail, such as the carving on a wall. The lost detail is now added back.
 - [x] 26. Making a GIF from a video became 3 times slower. Fixed: 1.6 seconds for a 4 second clip.
-- [ ] 27. **A moving GIF turned into WebP keeps only its first frame,** without a word.
+- [x] 27. **A moving GIF turned into WebP kept only its first frame,** without a word. Moving WebP pictures also lost their movement in every picture tool. Now both keep moving, and the result says so when a format such as JPG cannot move.
 
 ## Safety check
 
-- [ ] 28. The Android app had no rule about which addresses it may contact. The computer app did. Fix written in `scripts/android.mjs`, not tested yet.
-- [ ] 29. Android could copy the app's settings to the owner's online backup, although we say everything stays on the device. Fix written in `scripts/android.mjs`, not tested yet.
+- [x] 28. The Android app had no rule about which addresses it may contact. The computer app did. Now both do. Tested on a virtual phone: sending data to other websites is refused.
+- [x] 29. Android could copy the app's settings to the owner's online backup, although we say everything stays on the device. This is now switched off.
 - [x] 30. A hostile website could have reached the computer app's small server by pretending to be this computer. It could only have fetched public files with it.
 - [x] 31. Three outdated packages could freeze the SVG tool on a hostile file.
+- [x] 32. Upscale used the slow AI on every frame of a moving GIF, even with Quick chosen. A very long one is now refused with a clear message.
 
 ## Not tested yet
 

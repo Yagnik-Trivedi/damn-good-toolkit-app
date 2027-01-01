@@ -8,6 +8,9 @@ export interface GifFrame {
   delay: number
 }
 
+/** Counts the pictures without unpacking them. */
+export const countGif = (bytes: Bytes) => parseGIF(bytes.buffer).frames.filter((f) => 'image' in f).length
+
 /** Full frames, with GIF's partial updates already combined. */
 export function* decodeGif(bytes: Bytes): Generator<GifFrame> {
   const gif = parseGIF(bytes.buffer)

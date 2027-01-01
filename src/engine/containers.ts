@@ -46,3 +46,53 @@ export function encodeIco(images: { size: number; png: Bytes }[]): Bytes {
   })
   return out
 }
+
+const u24 = (n: number) => [n & 255, (n >> 8) & 255, (n >> 16) & 255]
+const read24 = (b: Bytes, at: number) => b[at] | (b[at + 1] << 8) | (b[at + 2] << 16)
+const chunk = (id: string, ...parts: ArrayLike<number>[]) => {
+  const size = parts.reduce((n, p) => n + p.length, 0)
+  const out = new Uint8Array(8 + size + (size % 2))
+  out.set([...id].map((c) => c.charCodeAt(0)))
+  new DataView(out.buffer).setUint32(4, size, true)
+  let at = 8
+  for (const p of parts) { out.set(p, at); at += p.length }
+  return out
+}
+function* webpChunks(b: Bytes, at = 12) {
+  for (const v = new DataView(b.buffer, b.byteOffset, b.length); at + 8 <= b.length; ) {
+    const size = v.getUint32(at + 4, true)
+    yield { id: String.fromCharCode(...b.subarray(at, at + 4)), all: b.subarray(at, at + 8 + size + (size % 2)), body: b.subarray(at + 8, at + 8 + size) }
+    at += 8 + size + (size % 2)
+  }
+}
+const PICTURE = ['ALPH', 'VP8 ', 'VP8L']
+const canvas = (flags: number, width: number, height: number) => chunk('VP8X', [flags, 0, 0, 0], u24(width - 1), u24(height - 1))
+const riff = (...parts: Uint8Array[]) => chunk('RIFF', [0x57, 0x45, 0x42, 0x50], ...parts)
+
+/** Joins still WebP pictures of the same size into a moving one. */
+// ponytail: stores every frame whole; leave out the parts that did not move if files turn out too large
+export function joinWebp(frames: { webp: Bytes; delay: number }[], width: number, height: number): Bytes {
+  return riff(
+    canvas(0x12, width, height), chunk('ANIM', [0, 0, 0, 0, 0, 0]),
+    ...frames.map(({ webp, delay }) => chunk('ANMF', [0, 0, 0, 0, 0, 0], u24(width - 1), u24(height - 1), u24(delay), [2], ...[...webpChunks(webp)].filter((c) => PICTURE.includes(c.id)).map((c) => c.all))),
+  )
+}
+
+/** A moving WebP without its place, date and camera details. */
+export const stripWebp = (bytes: Bytes): Bytes => riff(...[...webpChunks(bytes)].filter((c) => ['VP8X', 'ICCP', 'ANIM', 'ANMF'].includes(c.id)).map(({ id, all, body }) =>
+  id === 'VP8X' ? chunk(id, [body[0] & ~0x0c], body.subarray(1)) : all))
+
+/** The frames of a moving WebP, each as a still WebP with its place. Empty for a still picture. */
+export function splitWebp(bytes: Bytes) {
+  const all = [...webpChunks(bytes)], head = all.find((c) => c.id === 'VP8X')?.body
+  if (!head) return { width: 0, height: 0, frames: [] }
+  const frames = all.filter((c) => c.id === 'ANMF').map(({ body }) => {
+    const width = read24(body, 6) + 1, height = read24(body, 9) + 1
+    const parts = [...webpChunks(body, 16)].filter((c) => PICTURE.includes(c.id))
+    return {
+      webp: riff(canvas(0x10, width, height), ...parts.map((c) => c.all)), x: read24(body, 0) * 2, y: read24(body, 3) * 2, width, height,
+      delay: read24(body, 12), blend: !(body[15] & 2), clear: !!(body[15] & 1),
+    }
+  })
+  return { width: read24(head, 4) + 1, height: read24(head, 7) + 1, frames }
+}

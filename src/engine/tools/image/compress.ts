@@ -1,4 +1,4 @@
-import { decode, encode, IMAGE_INPUTS, movie, resize, sameFormat } from '../../codecs'
+import { decode, encode, encodeMovie, IMAGE_INPUTS, movie, MOVING, resize, sameFormat } from '../../codecs'
 import { encodeGif } from '../../gif'
 import { rename } from '../../names'
 import type { Bytes, Tool } from '../../types'
@@ -21,16 +21,18 @@ export default {
   async run([file], o, { progress }) {
     const same = sameFormat(file.bytes)
     const limit = o.target * 1000
-    const frames = o.format === 'same' ? movie(file.bytes) : null
+    const wanted = o.format === 'same' ? same : o.format
+    const frames = MOVING.includes(wanted) ? await movie(file.bytes) : null
     if (frames) {
       const colours = Math.max(16, Math.round(o.quality * 2.56))
-      let bytes = encodeGif(frames, true, colours)
+      const save = async () => (wanted === 'gif' ? encodeGif(frames, true, colours) : encodeMovie(frames, wanted, o.quality))
+      let bytes = await save()
       for (let round = 1; limit && bytes.length > limit && Math.max(frames[0].image.width, frames[0].image.height) > 32; round++) {
         for (const f of frames) f.image = await resize(f.image, f.image.width * 0.8, f.image.height * 0.8)
-        bytes = encodeGif(frames, true, colours)
+        bytes = await save()
         progress(1 - 0.8 ** round)
       }
-      return bytes.length < file.bytes.length ? [{ name: rename(file.name, 'gif', '-compressed'), bytes }] : [file]
+      return wanted !== same || bytes.length < file.bytes.length ? [{ name: rename(file.name, wanted, '-compressed'), bytes }] : [file]
     }
     let format = o.format === 'same' ? same : o.format
     // Formats without a quality setting barely shrink, so use WebP, which keeps transparency.

@@ -1,7 +1,11 @@
+import { moves } from './codecs'
+import { detect } from './detect'
 import { extOf } from './names'
 import { checkOptions } from './options'
 import { getTool } from './registry'
 import { type Bytes, type FileData, type OptionValues, type RunContext, UserError } from './types'
+
+const STILL = /^(jpg|png|webp|avif|gif|bmp|tiff|ico)$/
 
 /** Validates the request, then runs the tool. */
 export async function runTool(id: string, files: FileData[], options?: OptionValues, context: RunContext = { progress() {} }): Promise<FileData[]> {
@@ -15,6 +19,8 @@ export async function runTool(id: string, files: FileData[], options?: OptionVal
   }
   const out = await tool.run(files, checkOptions(tool.options, options), context)
   const half = tool.category === 'image' ? files.find((f) => halfPhoto(f.bytes)) : undefined
+  const still = tool.category === 'image' && tool.mode === 'each' && out.length === 1 && STILL.test(detect(out[0].bytes)) && moves(files[0].bytes) && !moves(out[0].bytes)
+  if (still) return [{ ...out[0], note: [out[0].note, 'Only the first picture of the movement was kept. To keep it moving, save as GIF or WebP.'].filter(Boolean).join(' ') }]
   return half ? out.map((f) => ({ ...f, note: `${half.name} looks half downloaded, so its lower part may be missing. Try to get the photo again.` })) : out
 }
 

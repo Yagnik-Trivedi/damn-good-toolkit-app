@@ -1,5 +1,5 @@
 import { loadModel } from '../../ai'
-import { decode, encode, encodeCanvas, resize, sameFormat } from '../../codecs'
+import { decode, encode, encodeCanvas, encodeMovie, movie, MOVING, resize, sameFormat } from '../../codecs'
 import { imageTool } from '../../imageTool'
 import { rename } from '../../names'
 import { flatten, solid } from '../../raster'
@@ -58,18 +58,28 @@ export default {
   ...ai,
   async run([file], o, context) {
     const format = o.format === 'same' ? sameFormat(file.bytes) : o.format
-    const image = await decode(file)
-    const tiles = tileCount(image.width, image.height)
+    const frames = MOVING.includes(format) ? await movie(file.bytes) : null
+    const image = frames ? frames[0].image : await decode(file)
+    const count = frames?.length ?? 1
+    const tiles = tileCount(image.width, image.height) * count
     const many = context.batch ?? 1
     let failed = false
-    if (o.method === 'ai' || format === 'gif' || (o.method === 'auto' && tiles * many <= budget())) {
+    if (image.width * image.height * count * Number(o.scale) ** 2 > room() && frames) throw new UserError('This moving picture is too long to make larger on this device.')
+    if (o.method === 'ai' || (format === 'gif' && !frames) || (o.method === 'auto' && tiles * many <= budget())) {
       if (image.width * image.height * Number(o.scale) ** 2 > Math.min(room(), 200e6)) throw new UserError(`${image.width} x ${image.height} is too large for the AI method. Choose "Quick".`)
       try {
         return (await ai.run([file], o, context)).map((f) => ({ ...f, note: 'AI made the edges crisper.' }))
       } catch (e) {
-        if (!(e instanceof WrongPicture) || format === 'gif') throw e
+        if (!(e instanceof WrongPicture) || (format === 'gif' && !frames)) throw e
         failed = true
       }
+    }
+    if (frames) {
+      for (const [i, f] of frames.entries()) {
+        f.image = await resize(f.image, f.image.width * Number(o.scale), f.image.height * Number(o.scale))
+        context.progress(((i + 1) / count) * 0.5)
+      }
+      return [{ name: rename(file.name, format, '-upscale'), bytes: await encodeMovie(frames, format, o.quality, (p) => context.progress(0.5 + p / 2)), note: 'We used the quick method, because the picture moves.' }]
     }
     const { bytes, scale } = await quick(image, o, format)
     const note = [

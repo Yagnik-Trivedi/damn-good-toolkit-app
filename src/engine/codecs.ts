@@ -1,7 +1,7 @@
 import { extOf } from './names'
-import { encodeBmp, encodeIco } from './containers'
+import { encodeBmp, encodeIco, joinWebp, splitWebp } from './containers'
 import { detect } from './detect'
-import { decodeGif, encodeGif, type GifFrame } from './gif'
+import { countGif, decodeGif, encodeGif, type GifFrame } from './gif'
 import { blank, flatten, paste, plain } from './raster'
 import { type Bytes, type FileData, type Raster, UserError } from './types'
 
@@ -27,8 +27,10 @@ async function decodeAny({ name, bytes }: FileData): Promise<Raster> {
         return (await native(bytes)) ?? ((await (await import('@jsquash/jpeg/decode.js')).default(buffer, { preserveOrientation: true })) as Raster)
       case 'png':
         return (await (await import('@jsquash/png/decode.js')).default(buffer)) as Raster
-      case 'webp':
-        return (await (await import('@jsquash/webp/decode.js')).default(buffer)) as Raster
+      case 'webp': {
+        const first = await webpFrames(bytes).next()
+        return first.done ? await stillWebp(bytes) : first.value.image
+      }
       case 'avif':
         return (await (await import('@jsquash/avif/decode.js')).default(buffer)) as Raster
       case 'gif': {
@@ -121,10 +123,60 @@ export async function resize(image: Raster, width: number, height: number): Prom
   return plain(await (await import('@jsquash/resize')).default(image as ImageData, { width, height }))
 }
 
-/** Every frame of a moving GIF, or null for a still picture. */
-export function movie(bytes: Bytes): GifFrame[] | null {
-  if (detect(bytes) !== 'gif') return null
+const stillWebp = async (bytes: Bytes) => (await (await import('@jsquash/webp/decode.js')).default(bytes.slice().buffer)) as Raster
+
+/** Full frames of a moving WebP, with its partial updates already combined. */
+async function* webpFrames(bytes: Bytes): AsyncGenerator<GifFrame> {
+  const { width, height, frames } = splitWebp(bytes)
+  if (!frames.length) return
+  const whole = blank(width, height)
+  const wipe = (f: { x: number; y: number; width: number; height: number }) => {
+    for (let y = f.y; y < Math.min(f.y + f.height, height); y++) whole.data.fill(0, (y * width + f.x) * 4, (y * width + Math.min(f.x + f.width, width)) * 4)
+  }
+  for (const f of frames) {
+    const image = await stillWebp(f.webp)
+    if (!f.blend) wipe(f)
+    paste(whole, image, f.x, f.y)
+    yield { image: { ...whole, data: whole.data.slice() }, delay: f.delay || 100 }
+    if (f.clear) wipe(f)
+  }
+}
+
+/** Formats that can hold a moving picture. */
+export const MOVING = ['gif', 'webp']
+
+export function moves(bytes: Bytes): boolean {
   try {
+    const format = detect(bytes)
+    return (format === 'gif' ? countGif(bytes) : format === 'webp' ? splitWebp(bytes).frames.length : 0) > 1
+  } catch {
+    return false
+  }
+}
+
+export async function encodeMovie(frames: GifFrame[], format: string, quality = 80, progress: (share: number) => void = () => {}): Promise<Bytes> {
+  if (format === 'gif') return encodeGif(frames)
+  const made: { webp: Bytes; delay: number }[] = []
+  let before: Uint32Array | undefined
+  for (const [i, { image, delay }] of frames.entries()) {
+    const now = new Uint32Array(image.data.buffer)
+    if (before?.length === now.length && now.every((v, k) => v === before![k])) made.at(-1)!.delay += delay // nothing moved
+    else made.push({ webp: await encode(image, 'webp', quality), delay })
+    before = now
+    progress((i + 1) / frames.length)
+  }
+  return joinWebp(made, frames[0].image.width, frames[0].image.height)
+}
+
+/** Every frame of a moving GIF or WebP, or null for a still picture. */
+export async function movie(bytes: Bytes): Promise<GifFrame[] | null> {
+  if (!moves(bytes)) return null
+  try {
+    if (detect(bytes) === 'webp') {
+      const all: GifFrame[] = []
+      for await (const f of webpFrames(bytes)) all.push(f)
+      return all
+    }
     const frames = [...decodeGif(bytes)]
     return frames.length > 1 ? frames : null
   } catch {

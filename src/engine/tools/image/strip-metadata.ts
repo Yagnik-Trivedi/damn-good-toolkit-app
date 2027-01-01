@@ -1,4 +1,5 @@
-import { decode, encode, IMAGE_INPUTS, sameFormat } from '../../codecs'
+import { decode, encode, IMAGE_INPUTS, moves, sameFormat } from '../../codecs'
+import { stripWebp } from '../../containers'
 import { detect } from '../../detect'
 import { rename } from '../../names'
 import type { Bytes, Tool } from '../../types'
@@ -55,10 +56,10 @@ export default {
   mode: 'each',
   options: [],
   async run([file]) {
-    // PNG and GIF are lossless, so their data can be cut out directly. Everything else is redrawn from pixels only,
+    // PNG, GIF and moving pictures are stored in separate parts, so their data can be cut out directly. Everything else is redrawn from pixels only,
     // which also applies the rotation that is stored in the removed data.
     const format = sameFormat(file.bytes)
-    const cut = { png: stripPng, gif: stripGif }[detect(file.bytes) as string]
+    const cut = { png: stripPng, gif: stripGif, ...(moves(file.bytes) && { webp: stripWebp }) }[detect(file.bytes) as string]
     const bytes = cut ? cut(file.bytes) : await encode(await decode(file), format, 95)
     return [{ name: rename(file.name, format, '-clean'), bytes }]
   },

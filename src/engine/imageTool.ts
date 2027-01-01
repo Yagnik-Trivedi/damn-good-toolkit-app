@@ -1,5 +1,4 @@
-import { decode, encode, IMAGE_INPUTS, movie, sameFormat } from './codecs'
-import { encodeGif } from './gif'
+import { decode, encode, encodeMovie, IMAGE_INPUTS, movie, MOVING, sameFormat } from './codecs'
 import { rename } from './names'
 import type { OptionDef, OptionValues, Raster, RunContext, Tool } from './types'
 
@@ -29,13 +28,13 @@ export const imageTool = ({ id, name, description, options = [], needsAlpha, dow
   async run([file], o, context) {
     let format = o.format === 'same' ? sameFormat(file.bytes) : o.format
     if ((typeof needsAlpha === 'function' ? needsAlpha(o) : needsAlpha) && ['jpg', 'bmp'].includes(format)) format = 'png'
-    const frames = format === 'gif' ? movie(file.bytes) : null
+    const frames = MOVING.includes(format) ? await movie(file.bytes) : null
     if (frames) {
       for (const [i, f] of frames.entries()) {
-        f.image = await apply(f.image, o, { ...context, progress: (p) => context.progress((i + p) / frames.length) })
-        context.progress((i + 1) / frames.length)
+        f.image = await apply(f.image, o, { ...context, progress: (p) => context.progress(((i + p) / frames.length) * 0.5) })
+        context.progress(((i + 1) / frames.length) * 0.5)
       }
-      return [{ name: rename(file.name, 'gif', `-${id}`), bytes: encodeGif(frames) }]
+      return [{ name: rename(file.name, format, `-${id}`), bytes: await encodeMovie(frames, format, o.quality, (p) => context.progress(0.5 + p / 2)) }]
     }
     const result = await apply(await decode(file), o, context)
     return [{ name: rename(file.name, format, `-${id}`), bytes: await encode(result, format, o.quality) }]
