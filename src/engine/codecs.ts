@@ -1,4 +1,3 @@
-import { extOf } from './names'
 import { encodeBmp, encodeIco, joinWebp, splitWebp } from './containers'
 import { detect } from './detect'
 import { countGif, decodeGif, encodeGif, type GifFrame } from './gif'
@@ -42,7 +41,14 @@ async function decodeAny({ name, bytes }: FileData): Promise<Raster> {
         const { default: UTIF } = await import('utif2')
         const page = UTIF.decode(buffer)[0]
         UTIF.decodeImage(buffer, page)
-        return { width: page.width, height: page.height, data: new Uint8ClampedArray(UTIF.toRGBA8(page).buffer as ArrayBuffer) }
+        // For print colours this library looks for a "window", which a worker does not have.
+        const scope = globalThis as { window?: unknown }, lend = !('window' in scope)
+        if (lend) scope.window = scope
+        try {
+          return { width: page.width, height: page.height, data: new Uint8ClampedArray(UTIF.toRGBA8(page).buffer as ArrayBuffer) }
+        } finally {
+          if (lend) delete scope.window
+        }
       }
       case 'svg':
         return await (await import('./resvg')).rasterizeSvg(bytes)
@@ -58,7 +64,7 @@ async function decodeAny({ name, bytes }: FileData): Promise<Raster> {
     if (e instanceof UserError) throw e
     throw new UserError(`${name} could not be read. It may be damaged.`, { cause: e })
   }
-  throw new UserError(`${name} is not a supported image${extOf(name) ? ` (.${extOf(name)})` : ''}.`)
+  throw new UserError(`${name} is not a picture we can read. It may be damaged, or another kind of file with the wrong name.`)
 }
 
 const native = async (bytes: Bytes) =>

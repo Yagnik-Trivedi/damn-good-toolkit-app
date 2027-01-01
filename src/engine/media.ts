@@ -3,6 +3,7 @@ import {
   type ConversionOptions, FlacOutputFormat, getFirstEncodableAudioCodec, getFirstEncodableVideoCodec, Input, type InputVideoTrack, MkvOutputFormat, MovOutputFormat,
   Mp3OutputFormat, Mp4OutputFormat, OggOutputFormat, Output, type OutputFormat, Quality, WavOutputFormat, WebMOutputFormat,
 } from 'mediabunny'
+import { resample } from './pcm'
 import { type Bytes, type FileData, type Raster, type RunContext, UserError } from './types'
 
 export const VIDEO_INPUTS = ['mp4', 'm4v', 'mov', 'webm', 'mkv', 'ts']
@@ -31,7 +32,9 @@ async function prepareEncoder(format: string) {
 
 export async function openMedia(file: FileData): Promise<Input> {
   const input = new Input({ source: new BlobSource(file.blob ?? new Blob([file.bytes])), formats: ALL_FORMATS })
-  if (!(await input.canRead().catch(() => false))) throw new UserError(`${file.name} could not be read. It may be damaged or an unusual type.`)
+  // Reading the tracks finds files that start well but were only partly downloaded.
+  const fine = await input.canRead().then(async (ok) => ok && !!(await input.getTracks())).catch(() => false)
+  if (!fine) throw new UserError(`${file.name} could not be read. It may be damaged, only partly downloaded, or an unusual type.`)
   return input
 }
 
@@ -48,6 +51,7 @@ const COPY = { boundaryTolerance: 0.03 }
 export async function replaceSound(file: FileData, name: string, pcm: Pcm, { progress }: RunContext): Promise<Bytes> {
   using input = await openMedia(file)
   await prepareEncoder(name)
+  pcm = fit(pcm, name)
   const format = FORMATS[name]()
   const output = new Output({ format, target: new BufferTarget() })
   const conversion = await Conversion.init({ input, output, composable: true, showWarnings: false, tracks: 'primary', copy: COPY, audio: { discard: true } })
@@ -70,7 +74,8 @@ export async function convertMedia(file: FileData, format: string, { progress }:
   // ponytail: the result is held in memory, so about 2 GB is the limit; stream to disk if people need more
   const output = new Output({ format: FORMATS[format](), target: new BufferTarget() })
   const audioOnly = AUDIO_OUTPUTS.includes(format)
-  if (audioOnly && !(await input.getPrimaryAudioTrack())) throw new UserError(`${file.name} has no sound in it.`)
+  const sound = audioOnly && (await input.getPrimaryAudioTrack())
+  if (audioOnly && !(sound && (await sound.computeDuration()))) throw new UserError(`${file.name} has no sound in it.`)
   // Cuts are exact. Otherwise a cut could start seconds early and keep footage the user meant to remove.
   const conversion = await Conversion.init({ showWarnings: false, tracks: 'primary', copy: COPY, ...options, ...(audioOnly && { video: { discard: true } }), input, output })
   const lost = conversion.discardedTracks.filter((t) => t.reason !== 'discarded_by_user')
@@ -112,6 +117,9 @@ export async function readPcm(input: Input, start = 0, end = Infinity): Promise<
   return { channels, sampleRate: rate }
 }
 
+/** Most sound formats stop at 48,000 samples a second. */
+const fit = (pcm: Pcm, name: string) => (pcm.sampleRate > 48_000 && !['wav', 'flac'].includes(name) ? resample(pcm, 48_000) : pcm)
+
 async function addPcm(source: AudioSampleSource, { channels, sampleRate }: Pcm) {
   const block = sampleRate // one second at a time
   for (let i = 0; i < channels[0].length; i += block) {
@@ -136,6 +144,7 @@ async function audioSource(format: OutputFormat, name: string, pcm: Pcm, kbps: n
 
 export async function writePcm(pcm: Pcm, name: string, kbps = 192): Promise<Bytes> {
   if (!pcm.channels[0]?.length) throw new UserError('Nothing would be left of this sound.')
+  pcm = fit(pcm, name)
   await prepareEncoder(name)
   const format = FORMATS[name]()
   const output = new Output({ format, target: new BufferTarget() })
@@ -161,6 +170,7 @@ export interface VideoFrame {
 
 /** Builds a new video from drawn frames and optional sound. */
 export async function renderVideo(name: string, size: { width: number; height: number }, frames: AsyncIterable<VideoFrame>, pcm?: Pcm | null): Promise<Bytes> {
+  if (pcm) pcm = fit(pcm, name)
   // Most video encoders only accept even sizes.
   const width = Math.max(2, Math.round(size.width / 2) * 2)
   const height = Math.max(2, Math.round(size.height / 2) * 2)
@@ -195,7 +205,7 @@ export async function renderVideo(name: string, size: { width: number; height: n
 /** "1:02:03.5", "2:03" or "3.5" -> seconds */
 export function parseTime(text: string, fallback: number): number {
   if (!text.trim()) return fallback
-  if (!/^\s*(\d+:){0,2}\d+(\.\d+)?\s*$/.test(text)) throw new UserError(`"${text}" is not a time. Use seconds or minutes:seconds, like 12.5 or 1:30`)
+  if (!/^\s*(\d+:){0,2}\d+(\.\d+)?\s*$/.test(text)) throw new UserError(`"${text.slice(0, 40)}" is not a time. Use seconds or minutes:seconds, like 12.5 or 1:30`)
   return text.split(':').reduce((total, part) => total * 60 + Number(part), 0)
 }
 

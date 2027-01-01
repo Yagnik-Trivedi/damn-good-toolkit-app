@@ -20,7 +20,7 @@ export default pdfTool({
     const turns = new Map<number, number>()
     for (const part of o.turns.split(',').filter((s: string) => s.trim())) {
       const m = /^\s*(\d+)\s*:\s*(90|180|270)\s*$/.exec(part)
-      if (!m) throw new UserError(`"${part.trim()}" should look like 2:90`)
+      if (!m) throw new UserError(`"${part.trim().slice(0, 40)}" should look like 2:90`)
       turns.set(Number(m[1]) - 1, Number(m[2]))
     }
     const out = await pickPages(doc, order.filter((from) => from !== BLANK))

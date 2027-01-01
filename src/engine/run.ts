@@ -1,6 +1,6 @@
 import { moves } from './codecs'
 import { detect } from './detect'
-import { extOf } from './names'
+import { extOf, shortName } from './names'
 import { checkOptions } from './options'
 import { getTool } from './registry'
 import { type Bytes, type FileData, type OptionValues, type RunContext, UserError } from './types'
@@ -17,7 +17,7 @@ export async function runTool(id: string, files: FileData[], options?: OptionVal
     if (!(f.blob?.size ?? f.bytes.length)) throw new UserError(`${f.name} is empty.`)
     if (!tool.accept.includes(extOf(f.name))) throw new UserError(`${tool.name} does not accept ${f.name}.`)
   }
-  const out = await tool.run(files, checkOptions(tool.options, options), context)
+  const out = (await tool.run(files, checkOptions(tool.options, options), context)).map((f) => (shortName(f.name) === f.name ? f : { ...f, name: shortName(f.name) }))
   const half = tool.category === 'image' ? files.find((f) => halfPhoto(f.bytes)) : undefined
   const still = tool.category === 'image' && tool.mode === 'each' && out.length === 1 && STILL.test(detect(out[0].bytes)) && moves(files[0].bytes) && !moves(out[0].bytes)
   if (still) return [{ ...out[0], note: [out[0].note, 'Only the first picture of the movement was kept. To keep it moving, save as GIF or WebP.'].filter(Boolean).join(' ') }]

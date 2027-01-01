@@ -10,7 +10,11 @@ export const initSvg = (source?: Parameters<typeof initWasm>[0]) => (ready ??= i
 export async function rasterizeSvg(bytes: Bytes, width?: number): Promise<Raster> {
   await initSvg()
   try {
-    const image = new Resvg(bytes, width ? { fitTo: { mode: 'width', value: width } } : {}).render()
+    let svg = new Resvg(bytes, width ? { fitTo: { mode: 'width', value: width } } : {})
+    const k = width ? width / svg.width : 1
+    // A drawing has no real size, so one that claims to be gigantic is drawn smaller. Without this the drawing code crashes.
+    if (svg.width * svg.height * k * k > 100e6) svg = new Resvg(bytes, { fitTo: svg.width > svg.height ? { mode: 'width', value: 4096 } : { mode: 'height', value: 4096 } })
+    const image = svg.render()
     const data = new Uint8ClampedArray(image.pixels)
     // resvg returns premultiplied alpha
     for (let i = 0; i < data.length; i += 4) {
@@ -19,6 +23,6 @@ export async function rasterizeSvg(bytes: Bytes, width?: number): Promise<Raster
     }
     return { width: image.width, height: image.height, data }
   } catch (e) {
-    throw new UserError(`This SVG could not be drawn: ${e instanceof Error ? e.message : e}`)
+    throw new UserError('This SVG could not be drawn. It is damaged or far too complicated.', { cause: e })
   }
 }

@@ -39,7 +39,7 @@ describe('formats', () => {
   it('explains unreadable files', async () => {
     const cut = (await encode(quarters(), 'png')).slice(0, 40) as Bytes
     await expect(decode({ name: 'x.png', bytes: cut })).rejects.toThrow('x.png could not be read')
-    await expect(decode(text('x.png', 'hello'))).rejects.toThrow('not a supported image')
+    await expect(decode(text('x.png', 'hello'))).rejects.toThrow('not a picture we can read')
   })
   it('keeps gif frames, delays and transparency', () => {
     const frames = [...decodeGif(encodeGif([{ image: quarters(), delay: 50 }, { image: paint(8, 4, () => [0, 0, 0, 0]), delay: 200 }]))]

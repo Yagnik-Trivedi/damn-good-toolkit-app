@@ -1,4 +1,4 @@
-import { decodePDFRawStream, PDFArray, type PDFDocument, PDFName, PDFNumber, PDFRawStream, PDFRef } from 'pdf-lib'
+import { decodePDFRawStream, PDFArray, PDFDict, type PDFDocument, PDFName, PDFNumber, PDFRawStream, PDFRef } from 'pdf-lib'
 
 import { blank } from './raster'
 import type { Raster } from './types'
@@ -13,10 +13,32 @@ export interface PdfImage {
   channels: number
 }
 
+/** Many programs store rows the way PNG does: as the difference from the pixels to the left and above. */
+function unfilter(raw: Uint8Array | Uint8ClampedArray, row: number, step: number): Uint8Array {
+  const out = new Uint8Array((raw.length / (row + 1)) * row)
+  for (let y = 0, o = 0; o < out.length; y++) {
+    const kind = raw[y * (row + 1)]
+    for (let x = 0; x < row; x++, o++) {
+      const a = x >= step ? out[o - step] : 0, b = y ? out[o - row] : 0, c = x >= step && y ? out[o - row - step] : 0
+      const pa = Math.abs(b - c), pb = Math.abs(a - c), pc = Math.abs(a + b - 2 * c)
+      out[o] = raw[y * (row + 1) + 1 + x] + [0, a, b, (a + b) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? b : c][kind]
+    }
+  }
+  return out
+}
+
 /** The pixels of a picture that is stored without photo compression. */
 export function plainPixels({ stream, width, height, filter, channels }: PdfImage): Raster | null {
-  if (filter !== '/FlateDecode' || !channels || stream.dict.has(PDFName.of('DecodeParms'))) return null
-  const raw = decodePDFRawStream(stream).decode()
+  if (filter !== '/FlateDecode' || !channels) return null
+  let parms = stream.dict.lookup(PDFName.of('DecodeParms'))
+  if (parms instanceof PDFArray) parms = parms.lookup(0)
+  const predictor = parms instanceof PDFDict ? (parms.lookupMaybe(PDFName.of('Predictor'), PDFNumber)?.asNumber() ?? 1) : 1
+  if (predictor === 2) return null
+  let raw = decodePDFRawStream(stream).decode()
+  if (predictor >= 10) {
+    if (raw.length !== (width * channels + 1) * height) return null
+    raw = unfilter(raw, width * channels, channels)
+  }
   // ponytail: plain 8-bit pictures only; palettes, masks and fax scans are left alone
   if (raw.length !== width * height * channels || !raw.length) return null
   const image = blank(width, height, [0, 0, 0, 255])

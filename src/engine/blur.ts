@@ -1,30 +1,59 @@
+import { solid } from './raster'
 import type { Raster } from './types'
 
-/** Three box blurs look the same as a Gaussian blur and cost the same at any radius. */
-export function blur(image: Raster, radius: number): Raster {
-  const { width, height } = image
-  let src = Float32Array.from(image.data)
-  // Weight colour by alpha so transparent pixels do not darken edges.
-  for (let i = 0; i < src.length; i += 4) for (let c = 0; c < 3; c++) src[i + c] *= src[i + 3] / 255
-  const pass = (length: number, lines: number, step: number, lineStep: number) => {
-    const out = new Float32Array(src.length)
-    const size = radius * 2 + 1
-    for (let line = 0; line < lines; line++)
-      for (let c = 0; c < 4; c++) {
-        const at = (i: number) => src[(line * lineStep + Math.min(length - 1, Math.max(0, i)) * step) * 4 + c]
-        let sum = 0
-        for (let i = -radius; i <= radius; i++) sum += at(i)
-        for (let i = 0; i < length; i++) {
-          out[(line * lineStep + i * step) * 4 + c] = sum / size
-          sum += at(i + radius + 1) - at(i - radius)
-        }
+/** Columns handled together, because memory is read in rows. */
+const TOGETHER = 16
+
+/**
+ * Three box blurs look the same as a Gaussian blur and cost the same at any radius.
+ * It works on one line at a time, so a 50 megapixel photo needs seconds and does not fill the memory of a phone.
+ */
+export function blur({ width, height, data }: Raster, radius: number): Raster {
+  const opaque = solid({ width, height, data }), channels = opaque ? 3 : 4
+  const half = new Uint16Array(data.length) // 256 steps finer than the picture, so nothing visible is rounded away
+  const size = radius * 2 + 1
+  const once = (from: Float32Array, to: Float32Array, n: number) => {
+    for (let c = 0; c < channels; c++) {
+      let sum = 0
+      for (let i = -radius; i <= radius; i++) sum += from[Math.min(n - 1, Math.max(0, i)) * 4 + c]
+      for (let i = 0; i < n; i++) {
+        to[i * 4 + c] = sum / size
+        const next = i + radius + 1, last = i - radius
+        sum += from[(next < n ? next : n - 1) * 4 + c] - from[(last > 0 ? last : 0) * 4 + c]
       }
-    src = out
+    }
   }
-  for (let i = 0; i < 3; i++) {
-    pass(width, height, 1, width)
-    pass(height, width, width, 1)
+  const line = new Float32Array(width * 4), spare = new Float32Array(width * 4)
+  for (let y = 0; y < height; y++) {
+    const at = y * width * 4
+    // Colour counts less where the picture is see-through, so transparent pixels do not darken edges.
+    for (let i = 0; i < line.length; i += 4) {
+      const a = data[at + i + 3] / 255
+      for (let c = 0; c < 3; c++) line[i + c] = data[at + i + c] * a
+      line[i + 3] = data[at + i + 3]
+    }
+    once(line, spare, width)
+    once(spare, line, width)
+    once(line, spare, width)
+    for (let i = 0; i < line.length; i++) half[at + i] = spare[i] * 256 + 0.5
   }
-  for (let i = 0; i < src.length; i += 4) for (let c = 0; c < 3; c++) src[i + c] = src[i + 3] > 0.01 ? (src[i + c] * 255) / src[i + 3] : 0
-  return { width, height, data: Uint8ClampedArray.from(src) }
+  const out = new Uint8ClampedArray(data.length)
+  const columns = Array.from({ length: TOGETHER }, () => new Float32Array(height * 4)), other = new Float32Array(height * 4)
+  for (let x = 0; x < width; x += TOGETHER) {
+    const many = Math.min(TOGETHER, width - x)
+    for (let y = 0; y < height; y++) for (let k = 0; k < many; k++) for (let c = 0, at = (y * width + x + k) * 4; c < channels; c++) columns[k][y * 4 + c] = half[at + c] / 256
+    for (let k = 0; k < many; k++) {
+      once(columns[k], other, height)
+      once(other, columns[k], height)
+      once(columns[k], other, height)
+      columns[k].set(other)
+    }
+    for (let y = 0; y < height; y++)
+      for (let k = 0; k < many; k++) {
+        const at = (y * width + x + k) * 4, a = opaque ? 255 : columns[k][y * 4 + 3]
+        if (a > 0.01) for (let c = 0; c < 3; c++) out[at + c] = (columns[k][y * 4 + c] * 255) / a
+        out[at + 3] = a
+      }
+  }
+  return { width, height, data: out }
 }

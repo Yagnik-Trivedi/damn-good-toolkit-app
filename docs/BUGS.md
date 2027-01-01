@@ -63,6 +63,23 @@ Found by running every tool on real files (photos up to 53 megapixels, 100 files
 - [x] 31. Three outdated packages could freeze the SVG tool on a hostile file.
 - [x] 32. Upscale used the slow AI on every frame of a moving GIF, even with Quick chosen. A very long one is now refused with a clear message.
 
+## Rough test on 1 January 2027
+
+Every tool on the device got 75 broken, strange or extreme files, and its own settings at their lowest, highest and oddest values: 4,331 runs. Random tapping through the screens, 2,209 moves at five screen sizes, found nothing.
+
+- [x] 33. **Add password failed when the password started with "-" or "@",** and said the PDF was damaged.
+- [x] 34. Add password accepted passwords over 127 letters, which then did not open the file again.
+- [x] 35. **Blur and Sharpen took about 30 seconds on a 50 megapixel photo** and needed 1.6 GB of memory. Now 5 and 7 seconds.
+- [x] 36. Very long file names could not be saved. Names in Hindi or Gujarati reach the limit after about 85 letters.
+- [x] 37. A half-downloaded video only said "Something went wrong".
+- [x] 38. An empty recording only said "Something went wrong" in Convert, Compress and Song details.
+- [x] 39. An SVG that claims to be gigantic crashed the drawing code.
+- [x] 40. TIFF pictures in print colours (CMYK) were called damaged.
+- [x] 41. Extract images and Compress PDF skipped pictures that are stored the way PNG stores them, which many programs do.
+- [x] 42. Joining very fine recordings (96,000 samples a second) into an MP3 failed.
+- [x] 43. Making a small GIF from a video was slower than it had to be.
+- [x] 44. Some messages were too technical or repeated everything that was typed.
+
 ## Not tested yet
 
 iPhone, Safari, Firefox, Mac, Linux, voice recording, saving from a real link, the two Docker tools.

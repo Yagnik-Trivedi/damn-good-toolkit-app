@@ -27,9 +27,9 @@ export function* decodeGif(bytes: Bytes): Generator<GifFrame> {
   }
 }
 
-/** Up to every 7th pixel. Enough to pick good colours from, and several times faster on photos. */
+/** Up to every 13th pixel. Enough to pick good colours from, and several times faster on photos. */
 function sample(data: Raster['data'], width: number): Raster['data'] {
-  let step = Math.min(7, Math.floor(data.length / 4 / 15000))
+  let step = Math.min(13, Math.ceil(data.length / 4 / 8000))
   if (step < 2) return data
   if (width % step === 0) step++ // or it would only see some of the columns
   if (width % step === 0) step++
