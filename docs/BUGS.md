@@ -80,6 +80,16 @@ Every tool on the device got 75 broken, strange or extreme files, and its own se
 - [x] 43. Making a small GIF from a video was slower than it had to be.
 - [x] 44. Some messages were too technical or repeated everything that was typed.
 
+## Found while finishing the live preview (1 January 2027)
+
+- [x] 45. On a phone, the settings were hidden behind an Options button, and most tools did not show the result before the button was pressed. Now the settings are open under a preview that stays in view.
+- [x] 46. The collage left empty spaces when the last row was not full. Rows now fill the whole width.
+- [x] 47. A border of a fixed number of pixels was invisible on large photos. Its size is now a share of the photo.
+- [x] 48. Previews stood still for 5 to 8 seconds when the app was in the background.
+- [x] 49. The blurred border took 13 seconds on a 50 megapixel photo. Now 6.
+- [x] 50. The preview of a PDF with a password only said "No preview for this file". Now it says what to do.
+- [x] 51. Modern phones held sideways got the laptop layout: the day and night button was cut off and the settings had almost no room. The top bar was also too wide in windows of 861 to 930 pixels.
+
 ## Not tested yet
 
 iPhone, Safari, Firefox, Mac, Linux, voice recording, saving from a real link, the two Docker tools.

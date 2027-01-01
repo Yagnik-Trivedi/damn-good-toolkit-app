@@ -166,7 +166,7 @@ const closePdfs = () => { for (const p of opened.values()) p.then((d) => d.close
    ========================================================================== */
 const $ = (s, r = document) => r.querySelector(s);
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-const phone = matchMedia('(max-width: 860px)');
+const phone = matchMedia('(max-width: 860px), (max-width: 1024px) and (max-height: 480px)');
 
 // Builds elements. Strings always become text nodes, so file names are never read as HTML.
 function h(tag, props = {}, ...kids) {
@@ -548,12 +548,16 @@ function slider(before, after) {
   const cmp = h('div', { class: 'cmp', style: '--cut:50%' }, before, h('div', { class: 'clip' }, after), h('div', { class: 'bar2' }), range), stage = h('div', { class: 'stage' }, cmp, l, r);
   range.addEventListener('input', () => cmp.style.setProperty('--cut', `${range.value}%`)); return { range, l, r, cmp, stage };
 }
+// Not decode(): browsers hold that back for seconds while the page is in the background.
+const loaded = (im, src) => new Promise((ok, no) => { im.onload = ok; im.onerror = no; im.src = src; });
+// Gives both pictures the same size on screen, without stretching them.
+const match = (a, b, w, hh, w2 = w) => { for (const el of [a, b]) { el.style.width = `min(${Math.max(w, w2)}px, calc(var(--tall) * ${w / hh}))`; el.style.aspectRatio = `${w}/${hh}`; } };
 // Size, length and number of pages of a file, and a picture of it.
 async function lookAt(x) {
   const out = { bytes: x.file.size, ext: extOf(x.file.name) };
   if (x.kind === 'pdf') { const d = await pdfOf(x.file); out.pages = d.count; const { bitmap } = await d.page(0, 700), c = h('canvas', { width: bitmap.width, height: bitmap.height }); c.getContext('2d').drawImage(bitmap, 0, 0); bitmap.close(); out.src = c.toDataURL(); }
   else if (x.kind === 'video' || x.kind === 'audio') { const v = h(x.kind, { preload: 'metadata' }); v.src = urlOf(x.file); await new Promise((r) => { v.onloadedmetadata = v.onerror = r; setTimeout(r, 4000); }); if (isFinite(v.duration)) out.seconds = v.duration; if (v.videoWidth) { out.width = v.videoWidth; out.height = v.videoHeight; out.src = await posterOf(x.file); } v.removeAttribute('src'); }
-  else if (x.kind === 'image' || x.kind === 'svg') { const im = new Image(); im.src = out.src = await pictureOf(x) ?? ''; await im.decode(); out.width = im.naturalWidth; out.height = im.naturalHeight; }
+  else if (x.kind === 'image' || x.kind === 'svg') { const im = new Image(); await loaded(im, out.src = await pictureOf(x) ?? ''); out.width = im.naturalWidth; out.height = im.naturalHeight; }
   return out;
 }
 // The result in everyday words, with before and after next to each other.
@@ -565,8 +569,8 @@ function whatChanged(done, steps, stopped) {
     const [was, now] = await Promise.all([lookAt(j.xs[0]), lookAt(wrapFile(j.output[0].bytes))].map((p) => p.catch(() => null))); if (mine !== turn || !was || !now) return;
     list.append(...facts(was, now).map((x) => h('li', {}, x)));
     if (!was.src || !now.src) return pics.replaceChildren(); const a = h('img', { alt: 'Before', src: was.src }), b = h('img', { alt: 'After', src: now.src });
-    const same = !/crop|rotate|flip|trim|tilt|passport|collage/.test(steps.map((x) => x.toolId).join()) && was.width && now.width && Math.abs(was.width / was.height / (now.width / now.height) - 1) < 0.01;
-    if (same) { a.style.width = b.style.width = `${Math.max(was.width, now.width)}px`; b.style.aspectRatio = a.style.aspectRatio = `${was.width}/${was.height}`; }
+    const same = !MOVED.test(steps.map((x) => x.toolId).join()) && was.width && now.width && Math.abs(was.width / was.height / (now.width / now.height) - 1) < 0.01;
+    if (same) match(a, b, was.width, was.height, now.width);
     pics.replaceChildren(same ? slider(a, b).stage : h('div', { class: 'pair' }, h('figure', {}, a, h('figcaption', {}, 'Before')), h('figure', {}, b, h('figcaption', {}, 'After'))));
   };
   show(done[0]).catch(() => {}); const pick = picker(done, (j) => show(j).catch(() => {})); if (pick) el.append(pick); return el;
@@ -577,6 +581,23 @@ const pictureOf = async ({ file, kind }) => {
   if (!/^(heic|heif|tiff?)$/.test(extOf(file.name))) return urlOf(file);
   if (!viewable.has(file)) viewable.set(file, run('convert', [file], { format: 'jpg' }).then(([r]) => r.output[0] ? URL.createObjectURL(new Blob([r.output[0].bytes])) : urlOf(file)));
   return viewable.get(file);
+};
+
+// Tools that move or cut the picture, so a slider between before and after would not line up.
+const MOVED = /crop|rotate|flip|trim|tilt|passport|collage|border|square|per-sheet|page-size/;
+// Previews of many pictures together use small copies, so a hundred photos stay quick.
+const copies = new WeakMap(), smallCopy = (x) => {
+  if (!copies.has(x.file)) copies.set(x.file, (async () => {
+    const im = new Image(); await loaded(im, await pictureOf(x)); const k = Math.min(1, 600 / Math.max(im.naturalWidth, im.naturalHeight)), c = h('canvas', { width: Math.max(1, Math.round(im.naturalWidth * k)), height: Math.max(1, Math.round(im.naturalHeight * k)) });
+    c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); return { k, file: new File([await new Promise((r) => c.toBlob(r))], 'small.png', { type: 'image/png' }) };
+  })().catch(() => ({ k: 1, file: x.file })));
+  return copies.get(x.file);
+};
+// The same look at the size of the small copies.
+const LIGHT = {
+  collage: (o) => { const f = Math.min(1, 300 / o.cell); return { cell: Math.round(o.cell * f), gap: Math.round(o.gap * f) }; },
+  stitch: (o, k) => ({ gap: Math.round(o.gap * k) }),
+  'gif-maker': (o) => ({ width: Math.min(o.width, 400) }),
 };
 
 const WORK = {
@@ -622,33 +643,58 @@ const WORK = {
     return { el: h('div', { class: 'work' }, h('div', { class: 'stage' }, frame), h('div', { class: 'under' }, px, picker(items, show), shape), items.length > 1 && h('p', { class: 'muted', style: 'margin-top:8px' }, `The same box is used on all ${items.length} files.`)), changed: paint, extra: () => ({}) };
   },
 
-  // Before and after, with a live size from the engine for one file.
-  compare({ tool, items, values }) {
-    const before = h('img', { alt: 'Before' }), after = h('img', { alt: 'After' }), video = tool.category === 'video';
-    const { range, l, r, cmp, stage } = slider(before, after);
-    let x = items[0], ctrl, timer, zoom = 1;
+  // The result while you change the settings, next to the original, with a live size from the engine.
+  compare({ tool, items, list, values }) {
+    const all = tool.mode === 'all', before = h('img', { alt: 'Before' }), after = h('img', { alt: 'After' }), video = tool.category === 'video';
+    const { range, l, r, cmp, stage } = slider(before, after), info = h('span', { class: 'grow' });
+    let x = items[0], ctrl, timer, zoom = 1, last;
+    const swap = (on) => { cmp.classList.toggle('swap', on); flip.hidden = !on || all; if (!on) original(false); l.hidden = r.hidden = on; };
+    const original = (on) => { cmp.classList.toggle('was', on); flip.setAttribute('aria-pressed', String(on)); flip.lastChild.textContent = on ? 'Show result' : 'Show original'; };
+    const flip = btn('Show original', 'eye', () => { original(!cmp.classList.contains('was')); ready(); });
+    const ready = () => { info.textContent = !cmp.classList.contains('swap') ? 'Slide to compare' : all ? 'This is how it will look' : cmp.classList.contains('was') ? l.textContent.replace('Before', 'Original') : r.textContent.replace('After', 'Result'); };
     // A quick stand-in look until the engine's own picture arrives.
     const look = () => { const o = values, k = (n) => 1 + (n ?? 0) / 100; return { blur: `blur(${(o.radius ?? 0) / 3}px)`, grayscale: 'grayscale(1)', threshold: 'grayscale(1) contrast(30)', sepia: 'sepia(.85)', invert: 'invert(1)', posterize: 'contrast(1.8) saturate(1.5)', sharpen: 'contrast(1.2)', duotone: 'grayscale(1) sepia(1) hue-rotate(200deg) saturate(2)', adjust: `brightness(${k(o.brightness)}) contrast(${k(o.contrast)}) saturate(${k(o.saturation)})`, 'adjust-video': `brightness(${o.brightness}%) contrast(${o.contrast}%) saturate(${o.saturation}%) blur(${o.blur / 3}px)`, compress: o.quality < 35 ? `blur(${(35 - o.quality) / 40}px)` : 'none' }[tool.id] ?? 'none'; };
+    const free = () => { if (!last) return; URL.revokeObjectURL(urls.get(last)); urls.delete(last); opened.get(last)?.then((d) => d.close(), () => {}); opened.delete(last); last = null; };
     const update = () => {
-      after.style.filter = look(); after.style.rotate = tool.id === 'tilt' ? `${values.angle}deg` : '';
-      if (video) return;
-      clearTimeout(timer); ctrl?.abort(); r.textContent = 'After: checking size';
+      clearTimeout(timer); ctrl?.abort();
+      if (!all) { after.style.filter = look(); after.style.rotate = tool.id === 'tilt' ? `${values.angle}deg` : ''; }
+      if (video) return ready();
+      const empty = tool.options.find((o) => o.required && !String(values[o.key]).trim());
+      if (empty) { info.textContent = `Fill in "${empty.label}" to see the result`; return; }
+      if (!all && x.file.size > 6e7) { info.textContent = 'This file is large. Press the button to see the result.'; return; }
+      info.textContent = 'Updating the preview'; r.textContent = all ? 'Preview' : 'After: checking size';
       timer = setTimeout(async () => {
-        ctrl = new AbortController(); const mine = x;
+        const mine = ctrl = new AbortController(), old = () => mine.signal.aborted;
         try {
-          await engine.run(tool.id, [x.file], { ...values }, { signal: ctrl.signal, onResult: ({ output, error }) => {
-            if (mine !== x) return; if (error) { r.textContent = 'After'; return; }
-            const n = byteLen(output[0].bytes); r.textContent = `After: ${size(n)}${n < x.file.size ? `, ${Math.round(100 - n / x.file.size * 100)}% smaller` : ''}`;
-            const im = new Image(); im.onload = () => { if (mine === x) { after.src = im.src; after.style.filter = after.style.rotate = ''; } }; im.src = URL.createObjectURL(new Blob([output[0].bytes]));
+          let files = [x.file], o = { ...values };
+          if (all) {
+            files = []; const now = list(); let k = 1;
+            for (const [i, n] of now.entries()) { if (i) info.textContent = `Updating the preview, ${i + 1} of ${now.length}`; const c = await smallCopy(n); if (old()) return; if (!i) k = c.k; files.push(c.file); }
+            Object.assign(o, LIGHT[tool.id]?.(o, k));
+          }
+          await engine.run(tool.id, files, o, { signal: mine.signal, onResult: async ({ output, error }) => {
+            if (old()) return; if (error || !output[0]) { r.textContent = 'After'; info.textContent = error ?? 'Nothing would change'; return; }
+            const made = toFile(files[0])(output[0]), n = made.size, now = await lookAt(wrapFile(made)).catch(() => null);
+            if (old() || !now?.src) { if (!old()) info.textContent = 'No preview for this file'; return; }
+            await loaded(after, now.src).catch(() => {}); if (old()) return; free(); last = made; after.style.filter = after.style.rotate = '';
+            r.textContent = all ? 'Preview' : `After: ${size(n)}${n < x.file.size ? `, ${Math.round(100 - n / x.file.size * 100)}% smaller` : ''}`;
+            const same = !all && !MOVED.test(tool.id) && Math.abs(before.naturalWidth / before.naturalHeight / (after.naturalWidth / after.naturalHeight) - 1) < 0.01;
+            before.style.width = after.style.width = before.style.aspectRatio = after.style.aspectRatio = ''; if (same) match(before, after, before.naturalWidth, before.naturalHeight, after.naturalWidth);
+            swap(!same); ready();
           } });
-        } catch { /* a newer preview replaced this one */ }
+        } catch (e) { if (!old()) info.textContent = e.name === 'UserError' ? e.message : 'No preview for this file'; }
       }, 220);
     };
-    const show = async (n) => { x = n; const u = await pictureOf(x) ?? ''; before.src = after.src = u; l.textContent = `Before: ${size(x.file.size)}`; update(); };
-    const zb = btn('Zoom 1×', 'search', () => { zoom = zoom === 4 ? 1 : zoom * 2; cmp.style.setProperty('--z', zoom); zb.lastChild.textContent = `Zoom ${zoom}×`; });
-    show(items[0]);
-    if (!store.get('seenSlider')) { store.set('seenSlider', true); before.onload = () => { before.onload = null; if (calm()) return; const t0 = performance.now(); const nudge = (n) => { const p = Math.min(1, (n - t0) / 480); cmp.style.setProperty('--cut', `${50 + 14 * Math.sin(p * Math.PI)}%`); if (p < 1 && range.value === '50') requestAnimationFrame(nudge); }; requestAnimationFrame(nudge); }; }
-    return { el: h('div', { class: 'work' }, stage, h('div', { class: 'under' }, h('span', { class: 'grow' }, 'Slide to compare'), picker(items, show), zb)), changed: update, stop: () => { clearTimeout(timer); ctrl?.abort(); }, extra: () => ({}) };
+    const show = async (n) => {
+      x = n; if (all) { before.remove(); swap(true); return update(); }
+      let why = 'No preview for this file'; const u = await (x.kind === 'pdf' ? lookAt(x).then((o) => o.src) : pictureOf(x)).catch((e) => { if (x.kind === 'pdf') why = e.message; }); if (x !== n) return;
+      if (!u) { info.textContent = why; return; }
+      before.src = after.src = u; l.textContent = `Before: ${size(x.file.size)}`; update();
+    };
+    const zb = btn('1×', 'search', () => { zoom = zoom === 4 ? 1 : zoom * 2; cmp.style.setProperty('--z', zoom); zb.lastChild.textContent = `${zoom}×`; }); zb.title = 'Zoom'; zb.prepend(h('span', { class: 'sr' }, 'Zoom'));
+    swap(MOVED.test(tool.id)); show(items[0]);
+    if (!all && !store.get('seenSlider')) { store.set('seenSlider', true); before.onload = () => { before.onload = null; if (calm()) return; const t0 = performance.now(); const nudge = (n) => { const p = Math.min(1, (n - t0) / 480); cmp.style.setProperty('--cut', `${50 + 14 * Math.sin(p * Math.PI)}%`); if (p < 1 && range.value === '50') requestAnimationFrame(nudge); }; requestAnimationFrame(nudge); }; }
+    return { el: h('div', { class: 'work live' }, stage, h('div', { class: 'under' }, info, all ? null : picker(items, show), flip, zb)), changed: update, stop: () => { clearTimeout(timer); ctrl?.abort(); free(); }, extra: () => ({}) };
   },
 
   // Page thumbnails: pick, reorder, turn, delete, split.
@@ -894,9 +940,10 @@ function printArt(families) {
 
 function makeBench(cfg) {
   const { tool, accept, mode, options, values, steps, label } = cfg, kindName = cfg.family;
-  const mainCol = h('div', { class: 'benchmain' }), optBox = h('section', { class: 'options', 'data-part': 'options', 'aria-label': t('options') }), body = h('div', { class: 'traybody', hidden: true }), run = h('div', { class: 'run', 'data-part': 'run' });
+  const mainCol = h('div', { class: 'benchmain' }), optBox = h('section', { class: `options ${options?.length ? '' : 'none'}`, 'data-part': 'options', 'aria-label': t('options') }), body = h('div', { class: 'traybody', hidden: true }), run = h('div', { class: 'run', 'data-part': 'run' });
   const side = h('aside', { class: 'side', 'aria-label': 'Tray' }, optBox, body, run), root = h('div', { class: `bench ${cfg.solo ? 'solo' : ''}` }, mainCol, side);
-  let items = [], refused = [], phase = 'files', jobs = [], work = null, ctrl = null, form = null, view = store.get('view', 'list'), stopped = false, lastSay = 0, sheetDlg, ink = null;
+  let items = [], refused = [], phase = 'files', jobs = [], work = null, ctrl = null, form = null, view = store.get('view', 'list'), stopped = false, lastSay = 0, ink = null;
+  const ordered = mode === 'all' && (!cfg.work || cfg.work === 'compare'), own = ['pages', 'canvas', 'form'].includes(cfg.work); root.classList.toggle('own', own);
   const fits = (x) => accept().includes(extOf(x.file.name));
   const split = (list) => { items.push(...list.filter(fits)); refused = list.filter((x) => !fits(x)); };
   split(held);
@@ -910,9 +957,7 @@ function makeBench(cfg) {
     const reset = btn('Reset', null, () => { const d = Object.fromEntries(options.map((o) => [o.key, o.default])); Object.entries({ ...form.controls }).forEach(([k, c]) => c.set(d[k])); work?.changed?.(); paintRun(); }, 'quiet');
     optBox.append(h('div', { class: 'opthead' }, h('h2', {}, t('options')), rest.length ? reset : null), rest.length ? form.el : h('p', { class: 'muted' }, 'Nothing to set. Add files and press the button.'));
   }
-  const seat = () => { if (phone.matches) return; sheetDlg?.close(); if (optBox.parentNode !== side) side.prepend(optBox); };
-  phone.addEventListener('change', seat); leave.push(() => { phone.removeEventListener('change', seat); ctrl?.abort(); work?.stop?.(); });
-  const openSheet = () => { sheetDlg = h('dialog', { class: 'sheet2', 'data-family': kindName, 'aria-label': t('options'), closedby: 'any' }, optBox, h('div', { class: 'close' }, h('button', { class: 'btn main big', autofocus: true, onclick: () => sheetDlg.close() }, 'Done'))); sheetDlg.addEventListener('close', () => { side.prepend(optBox); sheetDlg.remove(); }); document.body.append(sheetDlg); sheetDlg.showModal(); };
+  leave.push(() => { ctrl?.abort(); work?.stop?.(); });
 
   /* adding files */
   function take(files) {
@@ -933,18 +978,18 @@ function makeBench(cfg) {
 
   /* states 1, 2, 3, 7 */
   function row(x) {
-    const order = mode === 'all' && !cfg.work, list = items;
-    const shift = (d) => { const i = list.indexOf(x), j = i + d; if (j < 0 || j >= list.length) return; [list[i], list[j]] = [list[j], list[i]]; const el = ul.querySelector(`[data-id="${x.id}"]`), other = d < 0 ? el.previousElementSibling : el.nextElementSibling; const a = el.getBoundingClientRect().top, b = other.getBoundingClientRect().top; d < 0 ? other.before(el) : other.after(el); animate(el, [{ translate: `0 ${a - el.getBoundingClientRect().top}px` }, { translate: '0 0' }], { duration: 180, easing: EASE.out }); animate(other, [{ translate: `0 ${b - other.getBoundingClientRect().top}px` }, { translate: '0 0' }], { duration: 180, easing: EASE.out }); held = [...items]; announce(`${x.file.name}, now ${j + 1} of ${list.length}`); el.querySelector(d < 0 ? '[data-up]' : '[data-down]').focus(); };
+    const order = ordered, list = items;
+    const shift = (d) => { const i = list.indexOf(x), j = i + d; if (j < 0 || j >= list.length) return; [list[i], list[j]] = [list[j], list[i]]; const el = ul.querySelector(`[data-id="${x.id}"]`), other = d < 0 ? el.previousElementSibling : el.nextElementSibling; const a = el.getBoundingClientRect().top, b = other.getBoundingClientRect().top; d < 0 ? other.before(el) : other.after(el); animate(el, [{ translate: `0 ${a - el.getBoundingClientRect().top}px` }, { translate: '0 0' }], { duration: 180, easing: EASE.out }); animate(other, [{ translate: `0 ${b - other.getBoundingClientRect().top}px` }, { translate: '0 0' }], { duration: 180, easing: EASE.out }); held = [...items]; work?.changed?.(); announce(`${x.file.name}, now ${j + 1} of ${list.length}`); el.querySelector(d < 0 ? '[data-up]' : '[data-down]').focus(); };
     const move = (lab, name, d, mark) => { const b = iconBtn(`${lab} ${x.file.name}`, name, () => shift(d), 'quiet'); b.setAttribute(mark, ''); return b; };
     return h('li', { class: `file ${order ? '' : 'noorder'}`, 'data-id': x.id }, order && h('span', { class: 'btn icon quiet grip', 'data-grip': true, 'aria-hidden': 'true' }, icon('grip')), thumb(x), h('div', {}, h('span', { class: 'fname', title: x.file.name }, x.file.name), h('span', { class: 'fmeta' }, size(x.file.size))),
       h('div', { class: 'acts2' }, order && [move('Move up', 'up', -1, 'data-up'), move('Move down', 'down', 1, 'data-down')], iconBtn(`Remove ${x.file.name}`, 'close', () => { items = items.filter((i) => i !== x); held = [...items]; const el = ul.querySelector(`[data-id="${x.id}"]`), nxt = el.nextElementSibling?.querySelector('.acts2 .btn:last-child'); el.remove(); announce(`${x.file.name} removed`); if (!items.length || work) draw(); else { paintCount(); paintRun(); nxt?.focus(); } }, 'quiet')));
   }
   let ul, countEl; const paintCount = () => { if (countEl) countEl.textContent = `${describe(items)}, ${size(totalSize(items))}`; };
   function toolbar() {
-    const f = fileInput(accept()); countEl = h('span', { class: 'count' }); paintCount(); const order = mode === 'all' && !cfg.work && items.length > 1;
+    const f = fileInput(accept()); countEl = h('span', { class: 'count' }); paintCount(); const order = ordered && items.length > 1;
     const sort = (fn) => { items.sort(fn); held = [...items]; draw(); };
     const orderSel = order && h('span', { class: 'pick', style: 'width:150px' }, h('select', { class: 'inp', 'aria-label': 'Sort files', onchange: (e) => { const v = e.target.value; if (v === 'name') sort((a, b) => a.file.name.localeCompare(b.file.name, undefined, { numeric: true })); if (v === 'date') sort((a, b) => a.file.lastModified - b.file.lastModified); if (v === 'rev') { items.reverse(); held = [...items]; draw(); } } }, h('option', { value: '' }, 'Sort by'), h('option', { value: 'name' }, 'Name'), h('option', { value: 'date' }, 'Date'), h('option', { value: 'rev' }, 'Reverse')), icon('chevron'));
-    const pics = items.some((x) => ['image', 'svg', 'video'].includes(x.kind)) && !order && !['pages', 'canvas', 'form'].includes(cfg.work);
+    const pics = items.some((x) => ['image', 'svg', 'video'].includes(x.kind)) && !order && !own;
     return h('div', { class: 'toolbar' }, f, countEl, orderSel, pics && iconBtn(view === 'grid' ? 'Show as list' : 'Show as pictures', view === 'grid' ? 'list' : 'grid', () => { view = view === 'grid' ? 'list' : 'grid'; store.set('view', view); draw(); }), btn(t('add'), 'plus', () => f.click()),
       btn(t('clear'), 'trash', () => { const was = items; items = []; held = []; draw(); toast(`${was.length} ${was.length === 1 ? 'file' : 'files'} cleared`, 'Undo', () => { items = was; held = [...was]; draw(); }); }, 'quiet'));
   }
@@ -959,21 +1004,21 @@ function makeBench(cfg) {
     body.hidden = true; optBox.hidden = false; if (side !== run.parentNode) side.append(run);
     if (!items.length) { mainCol.replaceChildren(...[refusedNote(), ...empty()].filter(Boolean)); paintRun(); return; }
     const W = WORK[cfg.work], kids = [refusedNote()];
-    if (W) { work = W({ tool, items, values, controls: { ...form.controls, ...form.near?.controls }, refresh: () => paintRun() }); if (work.times) work.times.append(...form.near.el.children); }
-    const bar = toolbar(); if (work && !['pages', 'canvas', 'form'].includes(cfg.work)) kids.push(work.el, bar); else kids.push(bar, work?.el);
-    if (!['pages', 'canvas', 'form'].includes(cfg.work)) { ul = h(mode === 'all' ? 'ol' : 'ul', { class: `files ${view === 'grid' && mode !== 'all' ? 'grid' : ''}`, 'data-part': 'file-list' }); inPieces(ul, items, row); if (mode === 'all') sortable(ul, (id, ids) => { items = reorder(items, ids); held = [...items]; announce(`Now ${items.findIndex((x) => x.id === id) + 1} of ${items.length}`); }); kids.push(ul); }
+    if (W) { work = W({ tool, items, list: () => items, values, controls: { ...form.controls, ...form.near?.controls }, refresh: () => paintRun() }); if (work.times) work.times.append(...form.near.el.children); }
+    const bar = toolbar(); if (work && !own) kids.push(work.el, bar); else kids.push(bar, work?.el);
+    if (!own) { ul = h(mode === 'all' ? 'ol' : 'ul', { class: `files ${view === 'grid' && mode !== 'all' ? 'grid' : ''}`, 'data-part': 'file-list' }); inPieces(ul, items, row); if (mode === 'all') sortable(ul, (id, ids) => { items = reorder(items, ids); held = [...items]; work?.changed?.(); announce(`Now ${items.findIndex((x) => x.id === id) + 1} of ${items.length}`); }); kids.push(ul); }
     mainCol.replaceChildren(...kids.filter(Boolean)); if (work?.times === undefined && form?.near) form.near.el.remove(); paintRun();
   }
   function paintRun() {
     if (phase !== 'files') return;
     const go = h('button', { class: 'btn main big', type: 'button', disabled: !items.length || (cfg.ready && !cfg.ready()), onclick: () => start() }, items.length ? label(items) : 'Add files first');
-    run.replaceChildren(...[options?.length ? btn(t('options'), 'sliders', openSheet, 'opts') : null, go].filter(Boolean)); run.hidden = false;
+    run.replaceChildren(...[go]); run.hidden = false;
     if (phone.matches && !items.length) run.hidden = true;
   }
 
   /* states 4, 5, 6, 8 */
   function start() {
-    if (form && !form.check()) { if (phone.matches) { openSheet(); form.check(); } return; }
+    if (form && !form.check()) return;
     if (form?.near && !form.near.check()) return;
     const bytes = totalSize(items), many = items.length >= 300 || bytes > 1.5e9 || (navigator.deviceMemory <= 4 && bytes > 6e8);
     if (!many) return begin();
@@ -1037,7 +1082,7 @@ function makeBench(cfg) {
     }
   }
   function drawJobs() {
-    root.classList.remove('is-empty'); main.classList.add('has-run'); sheetDlg?.close(); optBox.hidden = true; body.hidden = false; jobs.forEach((j) => { j.parts = null; });
+    root.classList.remove('is-empty'); main.classList.add('has-run'); optBox.hidden = true; body.hidden = false; jobs.forEach((j) => { j.parts = null; });
     ul = h('ol', { class: 'files', 'data-part': 'results' }); inPieces(ul, jobs, jobRow); mainCol.replaceChildren(ul);
     const x = items[0], stamp = h('span', { class: 'stamp', hidden: true }, t('done')), art = h('div', { class: 'sheet1 reg', 'data-family': kindName }, inkLayers(x));
     const say = h('p', {}); ink = { x, art, stamp, big: h('div', {}), line: h('p', { class: 'muted', style: 'margin-top:8px' }), left: h('p', { class: 'left' }), say, fun: h('div', { class: 'fun', hidden: true, 'aria-hidden': 'true' }, h('div', { class: 'hop' }, Object.entries(FAMILIES).map(([k, f]) => h('span', { 'data-family': k }, marker(k, f.shape)))), say), sizes: h('div') };

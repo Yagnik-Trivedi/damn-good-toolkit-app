@@ -42,6 +42,19 @@ export function crop(src: Raster, x: number, y: number, width: number, height: n
   return out
 }
 
+/** A copy whose corners are cut to a circle of radius r. */
+export function roundOff(image: Raster, r: number): Raster {
+  const { width: w, height: h } = image
+  const data = image.data.slice()
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const dx = Math.max(r - x - 0.5, x + 0.5 - (w - r), 0)
+      const dy = Math.max(r - y - 0.5, y + 0.5 - (h - r), 0)
+      if (dx && dy) data[(y * w + x) * 4 + 3] *= Math.min(1, Math.max(0, r - Math.hypot(dx, dy) + 0.5))
+    }
+  return { ...image, data }
+}
+
 export function solid({ data }: Raster): boolean {
   for (let i = 3; i < data.length; i += 4) if (data[i] < 255) return false
   return true

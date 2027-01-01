@@ -121,12 +121,13 @@ export async function encode(image: Raster, format: string, quality = 80): Promi
   throw new UserError(`Cannot write .${format} files.`)
 }
 
-export async function resize(image: Raster, width: number, height: number): Promise<Raster> {
+/** `exact` mixes colours as light does. That takes four times as long, and does not show in a blurred background. */
+export async function resize(image: Raster, width: number, height: number, exact = true): Promise<Raster> {
   width = Math.max(1, Math.round(width))
   height = Math.max(1, Math.round(height))
   if (width === image.width && height === image.height) return image
   blank(width, height) // enforces the size limit
-  return plain(await (await import('@jsquash/resize')).default(image as ImageData, { width, height }))
+  return plain(await (await import('@jsquash/resize')).default(image as ImageData, { width, height, linearRGB: exact }))
 }
 
 const stillWebp = async (bytes: Bytes) => (await (await import('@jsquash/webp/decode.js')).default(bytes.slice().buffer)) as Raster
