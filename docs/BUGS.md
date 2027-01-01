@@ -75,7 +75,7 @@ Every tool on the device got 75 broken, strange or extreme files, and its own se
 - [x] 38. An empty recording only said "Something went wrong" in Convert, Compress and Song details.
 - [x] 39. An SVG that claims to be gigantic crashed the drawing code.
 - [x] 40. TIFF pictures in print colours (CMYK) were called damaged.
-- [x] 41. Extract images and Compress PDF skipped pictures that are stored the way PNG stores them, which many programs do.
+- [x] 41. Extract images and Compress PDF skipped pictures that are stored the way PNG stores them, which many programs do, or without any compression.
 - [x] 42. Joining very fine recordings (96,000 samples a second) into an MP3 failed.
 - [x] 43. Making a small GIF from a video was slower than it had to be.
 - [x] 44. Some messages were too technical or repeated everything that was typed.

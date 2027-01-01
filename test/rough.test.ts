@@ -30,7 +30,7 @@ it('draws an SVG that claims to be gigantic', async () => {
   expect([r.width, r.height, at(r, 100, 100)]).toEqual([4096, 410, [255, 0, 0, 255]])
 })
 
-it('extracts a PDF picture that is stored the way PNG stores it', async () => {
+it('extracts PDF pictures stored the way PNG stores them, or not compressed', async () => {
   const image = paint(9, 7, (x, y) => [x * 20, y * 30, (x * y * 7) % 256]), step = 3, row = 27
   const px = Uint8Array.from(image.data.filter((_, i) => i % 4 < 3)), rows: number[] = []
   for (let y = 0; y < 7; y++) {
@@ -44,8 +44,11 @@ it('extracts a PDF picture that is stored the way PNG stores it', async () => {
   const d = await PDFDocument.create(), page = d.addPage([100, 100])
   const dict = d.context.obj({ Type: 'XObject', Subtype: 'Image', Width: 9, Height: 7, BitsPerComponent: 8, ColorSpace: 'DeviceRGB', Filter: 'FlateDecode', DecodeParms: { Predictor: 15, Colors: 3, Columns: 9 } })
   page.node.setXObject(PDFName.of('A'), d.context.register(PDFRawStream.of(dict, deflateSync(Uint8Array.from(rows)))))
-  const [out] = await runTool('extract-images', [{ name: 'a.pdf', bytes: (await d.save()) as Bytes }])
-  expect((await decode(out)).data).toEqual(image.data)
+  const bare = d.context.obj({ Type: 'XObject', Subtype: 'Image', Width: 9, Height: 7, BitsPerComponent: 8, ColorSpace: 'DeviceRGB' })
+  page.node.setXObject(PDFName.of('B'), d.context.register(PDFRawStream.of(bare, px)))
+  const made = await runTool('extract-images', [{ name: 'a.pdf', bytes: (await d.save()) as Bytes }])
+  expect(made.length).toBe(2)
+  for (const out of made) expect((await decode(out)).data).toEqual(image.data)
 })
 
 it('slows very fine sound down to a rate every format takes', () => {

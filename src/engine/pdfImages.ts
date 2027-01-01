@@ -29,7 +29,7 @@ function unfilter(raw: Uint8Array | Uint8ClampedArray, row: number, step: number
 
 /** The pixels of a picture that is stored without photo compression. */
 export function plainPixels({ stream, width, height, filter, channels }: PdfImage): Raster | null {
-  if (filter !== '/FlateDecode' || !channels) return null
+  if (!['/FlateDecode', 'none'].includes(filter) || !channels) return null
   let parms = stream.dict.lookup(PDFName.of('DecodeParms'))
   if (parms instanceof PDFArray) parms = parms.lookup(0)
   const predictor = parms instanceof PDFDict ? (parms.lookupMaybe(PDFName.of('Predictor'), PDFNumber)?.asNumber() ?? 1) : 1
@@ -67,7 +67,7 @@ export function* findImages(doc: PDFDocument): Generator<PdfImage> {
     } else if (space === PDFName.of('DeviceRGB')) channels = 3
     else if (space === PDFName.of('DeviceGray')) channels = 1
     let filter = get('Filter')
-    if (filter instanceof PDFArray) filter = filter.size() === 1 ? filter.lookup(0) : undefined
-    yield { ref, stream, width: num('Width'), height: num('Height'), filter: String(filter ?? ''), channels: [1, 3].includes(channels) ? channels : 0 }
+    if (filter instanceof PDFArray && filter.size() < 2) filter = filter.size() ? filter.lookup(0) : undefined
+    yield { ref, stream, width: num('Width'), height: num('Height'), filter: String(filter ?? 'none'), channels: [1, 3].includes(channels) ? channels : 0 }
   }
 }
