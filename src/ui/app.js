@@ -118,6 +118,7 @@ const ICONS = {
   menu: 'M3 6h18v2.6H3zM3 15.4h18V18H3z',
   trash: 'M9 1.5h6v2h6v2.8H3V3.5h6zM5 8h14l-1 14.5H6zM9 11v8.5h1.8V11zM13.2 11v8.5H15V11z',
   download: 'M10.6 2h2.8v9.5H18l-6 6.5-6-6.5h4.6zM3 19.5h18v2.8H3z',
+  home: 'M12 2L1.5 11.5H5V22h5v-6.5h4V22h5V11.5h3.5z',
   up: 'M12 3.5l8 9h-5v8H9v-8H4z', down: 'M12 20.5l8-9h-5v-8H9v8H4z', left: 'M3.5 12l9-8v5h8v6h-8v5z', right: 'M20.5 12l-9-8v5h-8v6h8v5z',
   grip: 'M7.5 4h3v3h-3zM13.5 4h3v3h-3zM7.5 10.5h3v3h-3zM13.5 10.5h3v3h-3zM7.5 17h3v3h-3zM13.5 17h3v3h-3z',
   check: 'M9 20.5l-7.5-7.5 2.5-2.5 5 5L20 4.5 22.5 7z',
@@ -314,9 +315,9 @@ const reorder = (all, ids) => { const map = new Map(all.map((x) => [x.id, x])), 
 
 /* 5. WORDS. Interface language. Tool names live in TOOLS. */
 const WORDS = {
-  en: { hero: 'Drop something. Anything.', heroSub: 'Photos, PDFs, SVGs, video, audio. Five files or five hundred. We lay out the tools that fit.', choose: 'Choose files', folder: 'Choose a folder', paste: 'Paste', stays: 'Your files stay on this device.', search: 'Search tools', workflows: 'Workflows', settings: 'Settings', about: 'About', add: 'Add more', clear: 'Clear all', options: 'Options', cancel: 'Cancel', all: 'Everything in the shop', fit: 'These fit', done: 'Damn good.', zip: 'Download all (ZIP)', download: 'Download', again: 'Start again', retry: 'Retry', next: 'Use these results in another tool', recent: 'Back to work', link: 'Or get files from a link', stayTitle: 'Nobody sees your files. Not even us.' },
-  hi: { hero: 'कुछ भी यहाँ छोड़ें।', heroSub: 'फ़ोटो, PDF, SVG, वीडियो, ऑडियो। पाँच फ़ाइलें हों या पाँच सौ, सही टूल हम सामने रख देंगे।', choose: 'फ़ाइलें चुनें', folder: 'फ़ोल्डर चुनें', paste: 'पेस्ट करें', stays: 'आपकी फ़ाइलें इसी डिवाइस पर रहती हैं।', search: 'टूल खोजें', workflows: 'वर्कफ़्लो', settings: 'सेटिंग्स', about: 'जानकारी', add: 'और जोड़ें', clear: 'सब हटाएँ', options: 'विकल्प', cancel: 'रद्द करें', all: 'सारे टूल', fit: 'ये टूल काम आएँगे', done: 'एकदम बढ़िया।', zip: 'सब डाउनलोड करें (ZIP)', download: 'डाउनलोड', again: 'फिर से शुरू करें', retry: 'दोबारा कोशिश करें', next: 'इन्हें दूसरे टूल में इस्तेमाल करें', recent: 'हाल के टूल', link: 'या लिंक से फ़ाइलें लें', stayTitle: 'आपकी फ़ाइलें कोई नहीं देखता। हम भी नहीं।' },
-  gu: { hero: 'કંઈ પણ અહીં મૂકો.', heroSub: 'ફોટા, PDF, SVG, વીડિયો, ઑડિયો. પાંચ ફાઇલ હોય કે પાંચસો, યોગ્ય ટૂલ અમે સામે મૂકી દઈશું.', choose: 'ફાઇલો પસંદ કરો', folder: 'ફોલ્ડર પસંદ કરો', paste: 'પેસ્ટ કરો', stays: 'તમારી ફાઇલો આ ડિવાઇસ પર જ રહે છે.', search: 'ટૂલ શોધો', workflows: 'વર્કફ્લો', settings: 'સેટિંગ્સ', about: 'માહિતી', add: 'વધુ ઉમેરો', clear: 'બધું કાઢો', options: 'વિકલ્પો', cancel: 'રદ કરો', all: 'બધાં ટૂલ', fit: 'આ ટૂલ કામ લાગશે', done: 'એકદમ જોરદાર.', zip: 'બધું ડાઉનલોડ કરો (ZIP)', download: 'ડાઉનલોડ', again: 'ફરી શરૂ કરો', retry: 'ફરી પ્રયત્ન કરો', next: 'આ પરિણામ બીજા ટૂલમાં વાપરો', recent: 'તાજેતરનાં ટૂલ', link: 'અથવા લિંકમાંથી ફાઇલો લો', stayTitle: 'તમારી ફાઇલો કોઈ જોતું નથી. અમે પણ નહીં.' }
+  en: { hero: 'Drop something. Anything.', heroSub: 'Photos, PDFs, SVGs, video, audio. Five files or five hundred. We lay out the tools that fit.', choose: 'Choose files', folder: 'Choose a folder', paste: 'Paste', stays: 'Your files stay on this device.', search: 'Search tools', home: 'Dashboard', workflows: 'Workflows', settings: 'Settings', about: 'About', add: 'Add more', clear: 'Clear all', options: 'Options', cancel: 'Cancel', all: 'Everything in the shop', fit: 'These fit', done: 'Damn good.', zip: 'Download all (ZIP)', download: 'Download', again: 'Start again', retry: 'Retry', next: 'Use these results in another tool', recent: 'Back to work', link: 'Or get files from a link', stayTitle: 'Nobody sees your files. Not even us.' },
+  hi: { hero: 'कुछ भी यहाँ छोड़ें।', heroSub: 'फ़ोटो, PDF, SVG, वीडियो, ऑडियो। पाँच फ़ाइलें हों या पाँच सौ, सही टूल हम सामने रख देंगे।', choose: 'फ़ाइलें चुनें', folder: 'फ़ोल्डर चुनें', paste: 'पेस्ट करें', stays: 'आपकी फ़ाइलें इसी डिवाइस पर रहती हैं।', search: 'टूल खोजें', home: 'डैशबोर्ड', workflows: 'वर्कफ़्लो', settings: 'सेटिंग्स', about: 'जानकारी', add: 'और जोड़ें', clear: 'सब हटाएँ', options: 'विकल्प', cancel: 'रद्द करें', all: 'सारे टूल', fit: 'ये टूल काम आएँगे', done: 'एकदम बढ़िया।', zip: 'सब डाउनलोड करें (ZIP)', download: 'डाउनलोड', again: 'फिर से शुरू करें', retry: 'दोबारा कोशिश करें', next: 'इन्हें दूसरे टूल में इस्तेमाल करें', recent: 'हाल के टूल', link: 'या लिंक से फ़ाइलें लें', stayTitle: 'आपकी फ़ाइलें कोई नहीं देखता। हम भी नहीं।' },
+  gu: { hero: 'કંઈ પણ અહીં મૂકો.', heroSub: 'ફોટા, PDF, SVG, વીડિયો, ઑડિયો. પાંચ ફાઇલ હોય કે પાંચસો, યોગ્ય ટૂલ અમે સામે મૂકી દઈશું.', choose: 'ફાઇલો પસંદ કરો', folder: 'ફોલ્ડર પસંદ કરો', paste: 'પેસ્ટ કરો', stays: 'તમારી ફાઇલો આ ડિવાઇસ પર જ રહે છે.', search: 'ટૂલ શોધો', home: 'ડેશબોર્ડ', workflows: 'વર્કફ્લો', settings: 'સેટિંગ્સ', about: 'માહિતી', add: 'વધુ ઉમેરો', clear: 'બધું કાઢો', options: 'વિકલ્પો', cancel: 'રદ કરો', all: 'બધાં ટૂલ', fit: 'આ ટૂલ કામ લાગશે', done: 'એકદમ જોરદાર.', zip: 'બધું ડાઉનલોડ કરો (ZIP)', download: 'ડાઉનલોડ', again: 'ફરી શરૂ કરો', retry: 'ફરી પ્રયત્ન કરો', next: 'આ પરિણામ બીજા ટૂલમાં વાપરો', recent: 'તાજેતરનાં ટૂલ', link: 'અથવા લિંકમાંથી ફાઇલો લો', stayTitle: 'તમારી ફાઇલો કોઈ જોતું નથી. અમે પણ નહીં.' }
 };
 const t = (k) => WORDS[settings.language]?.[k] ?? WORDS.en[k];
 
@@ -1164,7 +1165,8 @@ function toolHead(tool) {
   const mark = toolMark(tool), isFav = () => favs().includes(id);
   const star = iconBtn('Keep as favourite', 'star', () => { store.set('favs', isFav() ? favs().filter((x) => x !== id) : [id, ...favs()]); star.setAttribute('aria-pressed', String(isFav())); toast(isFav() ? 'Added to your favourites' : 'Removed from favourites'); }, 'star'); star.setAttribute('aria-pressed', String(isFav()));
   const where = tool.server ? h('p', { class: 'where up' }, icon('cloud'), tool.link ? 'This tool needs internet. The server part of the app opens the link for you.' : 'This tool uses the server part of the app, which deletes your file after conversion.') : h('p', { class: 'where' }, icon('lock'), tool.download || m.helper ? `${t('stays')} The first time, this tool downloads ${tool.download ? `a ${tool.download} MB helper` : m.helper}.` : t('stays'));
-  return h('header', { class: 'toolhead' }, mark, h('div', { class: 'ttl' }, h('h1', { tabindex: '-1' }, tool.name), h('p', {}, tool.description)), star, where);
+  const back = h('a', { class: 'btn icon back', href: '#/', 'aria-label': `Back to ${t('home')}`, title: `Back to ${t('home')}` }, icon('left'));
+  return h('header', { class: 'toolhead' }, back, mark, h('div', { class: 'ttl' }, h('h1', { tabindex: '-1' }, tool.name), h('p', {}, tool.description)), star, where);
 }
 
 function toolView(id) {
@@ -1304,10 +1306,19 @@ function setTheme(slide) {
 dark.addEventListener('change', () => setTheme());
 // One tap between day and night. "Match device" stays in Settings.
 const themeBtn = iconBtn('', 'half', () => { settings.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; store.set('settings', settings); setTheme(true); }, 'themebtn');
+/** The dashboard and every tool, by family. Beside the page on a wide screen, inside the menu on others. */
+function toolTree(name) {
+  const at = location.hash.split('?')[0], now = toolById(at.split('/')[2]);
+  return h('div', { class: 'tree' }, h('a', { href: '#/', 'aria-current': at.length < 3 ? 'page' : null }, icon('home'), t('home')),
+    Object.entries(FAMILIES).map(([k, f]) => h('details', { name, 'data-family': k, open: now?.category === k }, h('summary', {}, marker(k, f.shape), f.name, icon('chevron')),
+      TOOLS.filter((x) => x.category === k).sort((a, b) => (meta(a).top ?? 99) - (meta(b).top ?? 99) || a.name.localeCompare(b.name)).map((x) => { const a = toolLink(x, '', null, x.name); if (x === now) a.setAttribute('aria-current', 'page'); return a; }))));
+}
 function chrome() {
+  const side = $('.sidebar'), was = side.scrollTop; side.replaceChildren(toolTree('side')); side.scrollTop = was;
+  const on = side.querySelector('details [aria-current]'); if (on && side.clientHeight) { const a = on.getBoundingClientRect(), b = side.getBoundingClientRect(); if (a.top < b.top || a.bottom > b.bottom) side.scrollTop += a.top - b.top - b.height / 3; }
   document.documentElement.lang = settings.language; const here = location.hash.split('/')[1];
   const links = () => [['workflows'], ['settings'], ['about']].map(([k]) => h('a', { href: `#/${k}`, 'aria-current': here === k ? 'page' : null }, t(k)));
-  const menu = h('div', { class: 'menu', id: 'menu', popover: 'auto', onclick: (e) => e.target.closest('a') && menu.hidePopover() }, h('nav', { 'aria-label': 'Menu' }, links()), h('button', { type: 'button', onclick: () => { menu.hidePopover(); themeBtn.click(); } }, icon('half'), 'Day or night'));
+  const menu = h('div', { class: 'menu', id: 'menu', popover: 'auto', onclick: (e) => e.target.closest('a') && menu.hidePopover() }, h('nav', { 'aria-label': 'Menu' }, toolTree('menu'), links()), h('button', { type: 'button', onclick: () => { menu.hidePopover(); themeBtn.click(); } }, icon('half'), 'Day or night'));
   $('.top').replaceChildren(h('div', { class: 'wrap' }, h('a', { class: 'brand', href: '#/', 'data-t': 'Damn Good Toolkit' }, 'Damn Good Toolkit'), h('button', { class: 'btn findbtn', type: 'button', 'aria-label': t('search'), 'aria-keyshortcuts': '/ Control+K', onclick: openFinder }, icon('search'), h('span', {}, t('search')), h('kbd', { 'aria-hidden': 'true' }, '/')), h('nav', { 'aria-label': 'Main' }, links()), themeBtn, h('button', { class: 'btn icon menubtn', type: 'button', 'aria-label': 'Menu', popovertarget: 'menu' }, icon('menu')), menu));
   $('.foot').replaceChildren(h('div', { class: 'wrap' }, h('span', { style: 'margin-right:auto' }, 'Free. No account. No limit on the number of files.'), h('a', { href: '#/about' }, 'Privacy'), h('a', { href: '#/settings' }, t('settings'))));
 }
